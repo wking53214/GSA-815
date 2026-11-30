@@ -209,7 +209,11 @@ class IcebergJourney:
 class TwilioLogParser:
     """Parse Twilio call records into Iceberg journeys"""
     
-    # Map Twilio outcomes to Iceberg outcomes
+    # Map Twilio outcomes to Iceberg outcomes.
+    # Caution: "resolved": True for "completed" means only that the call
+    # connected and ended normally. Twilio's status carries no signal about
+    # whether the caller's problem was solved, so do not read it as a
+    # resolution rate.
     TWILIO_TO_ICEBERG = {
         "completed": {"resolved": True, "reason": "completed"},
         "no-answer": {"resolved": False, "reason": "no_answer"},
