@@ -209,7 +209,11 @@ class IcebergJourney:
 class TwilioLogParser:
     """Parse Twilio call records into Iceberg journeys"""
     
-    # Map Twilio outcomes to Iceberg outcomes
+    # Map Twilio outcomes to Iceberg outcomes.
+    # Caution: "resolved": True for "completed" means only that the call
+    # connected and ended normally. Twilio's status carries no signal about
+    # whether the caller's problem was solved, so do not read it as a
+    # resolution rate.
     TWILIO_TO_ICEBERG = {
         "completed": {"resolved": True, "reason": "completed"},
         "no-answer": {"resolved": False, "reason": "no_answer"},
@@ -490,8 +494,11 @@ class TwilioStreamAdapter:
         # client = Client(self.account_sid, self.api_key)
         # calls = client.calls.stream(limit=limit)
         
-        # For now: return empty list (integration point)
-        return []
+        # Not implemented: an empty list would read as "no calls", so fail loudly.
+        raise NotImplementedError(
+            "TwilioStreamAdapter.fetch_recent_calls is not implemented; "
+            "it has no live Twilio connection"
+        )
     
     def setup_webhook(self, webhook_url: str) -> bool:
         """Setup Twilio webhook for real-time events"""
@@ -499,4 +506,7 @@ class TwilioStreamAdapter:
         # In production: configure Twilio account to POST to webhook_url
         # Webhook receives call events: initiated, completed, abandoned, etc.
         
-        return True
+        raise NotImplementedError(
+            "TwilioStreamAdapter.setup_webhook is not implemented; "
+            "no webhook is configured"
+        )
