@@ -194,3 +194,19 @@ def test_multiple_callers_deterministic():
 
     for c1, c2 in zip(callers1, callers2):
         assert c1.to_dict() == c2.to_dict(), "Multi-caller drift detected"
+
+
+# ---------------------------------------------------------
+# Telemetry payloads are copied, not aliased
+# ---------------------------------------------------------
+def test_telemetry_payload_is_copied_not_aliased():
+    telemetry = TelemetryKernel()
+    payload = {"caller": "c-1", "posterior": {"billing": 0.7}}
+    telemetry.record("step", payload)
+    before = telemetry.structural_hash()
+
+    payload["posterior"]["billing"] = 0.1
+    payload["caller"] = "changed"
+
+    assert telemetry.ledger[0]["payload"] == {"caller": "c-1", "posterior": {"billing": 0.7}}
+    assert telemetry.structural_hash() == before
