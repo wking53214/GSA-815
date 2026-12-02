@@ -30,9 +30,9 @@ Sells only together with sentinel_os. Vendored as git submodule `vendor/sentinel
 GSA-815 was extracted *out of* sentinel_os so the kernel could stay domain-blind. This side keeps telephony-shaped pieces:
 
 - **Live path:** `production_harness.py` (`IcebergProductionHarness`), `api_server_resilient.py`.
-- **Domain:** `Domain/CallerState.py`, `Emotion.py`, `Intent.py`, `QueueState.py` (several types now re-exported from `CNS`).
+- **Domain:** `Domain/CallerState.py`, `QueueState.py` (several types now re-exported from `CNS`).
 - **Sim / RL:** `Sim/Simulator.py`, `Engines/simple_rl_trainer.py`, `iceberg_complete_simulator.py`.
-- **Observe/ingest:** `observe/IngestAdapter.py`, `twilio_log_ingestion.py`, `observe_perceive_core.py` (engines stay here; percept types from `cns.perception`).
+- **Observe/ingest:** `twilio_log_ingestion.py`, `observe_perceive_core.py` (engines stay here; percept types from `cns.perception`).
 - **Cassettes:** `cassettes/ivr_cassette.py`, `GSA_Universal_Interlock_Wrapper_v1.py`.
 - **Governance consumer:** `claude_governance_api.py`, `gsa-governance-core/` (not on the live path; freeze-era leftover).
 - **Ops:** `metrics_prometheus.py`, `grafana_dashboard.py`, `telemetry_pipeline.py`, `k8s/*`, `docker-compose-prod.yml`.
