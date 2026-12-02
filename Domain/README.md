@@ -14,16 +14,8 @@ that path has its own request/decision types and doesn't import from here.
   by simulator step updates, never by these classes themselves.
   `snapshot()`/`to_dict()` are JSON-safe serializations for telemetry.
 
-- **`Emotion.py`** -- `Emotion` enum: `NEUTRAL`, `IMPATIENT`,
-  `FRUSTRATED`, `ANGRY` (values 0-3, fixed order). Nothing in this
-  repository imports it now: `CallerState` comes from `cns.caller` (see
-  `CallerState.py`), and `Engines/rl_ppo_adaptive.py`, which one-hot encoded
-  it, was removed on 25 July 2026 (see `Engines/README.md`).
-
-- **`Intent.py`** -- `Intent` enum: `BILLING`, `TECH_SUPPORT`, `CANCEL`,
-  `UPGRADE`, `COMPLAINT`, `SALES`, `GENERAL`, `OTHER` (values 0-7, fixed
-  order). Same status as `Emotion.py`: nothing in this repository imports
-  it now.
+- **`Emotion.py`** and **`Intent.py`** were removed on 2026-12-01 (nothing
+  imported them; kept in Graveyard at `GSA-815/2026-12-01-unused-modules/`).
 
 - **`QueueState.py`** -- `QueueState`: one queue's operational metrics
   (`active_calls`, `staffing`, `target_service_level`,
