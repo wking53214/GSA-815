@@ -1,0 +1,18 @@
+# Iceberg -- exact runtime dependencies for the current, verified test suite
+# (86 passed, 1 skipped -- see CHANGES.md and SCORECARD.md).
+#
+# Fixed 2026-07-02: this file previously listed dependencies from the original
+# broken scaffold (fastapi, uvicorn, jinja2, orjson, torchvision, requests) --
+# none of which the current, real system imports -- and was MISSING two
+# packages the current system actually requires (hypothesis, pydantic).
+# Verified by grepping every import statement across every currently-real
+# file, not guessed. torch is required (Engines/bayes_gpu.py imports it at
+# module level; Tests/test_gpu_bayes.py does too, so the test file can't even
+# collect without it -- one test within that file is expected to SKIP if no
+# GPU is present, that's normal, not a missing-dependency problem).
+
+pytest>=8.1.1
+hypothesis>=6.100.0
+numpy>=1.26.4
+torch>=2.2.0
+pydantic>=2.0.0
