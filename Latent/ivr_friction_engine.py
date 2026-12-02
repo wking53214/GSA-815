@@ -55,6 +55,10 @@ Differences from the ICEBURG original
   layer's read-only treatment of that object. ICEBURG mutated the argument
   in place. The arithmetic is otherwise identical, step for step; the
   Graveyard entry's equivalence check ran both over randomized scripts.
+- `peak_frustration` is recorded before this step's relief, not after it
+  (changed 2026-12-02). The original recorded it after relief, so a step that
+  both took friction and resolved kept only its relieved value, which
+  contradicted rule 6 above. Every other field still matches the original.
 - The dynamics type is the sibling's `IvrPerceivedWaitDynamics`, which has
   the same six fields as ICEBURG's `DynamicState`.
 
@@ -269,6 +273,17 @@ class IvrFrictionEngine:
             self.volatility   = self._clamp(self.volatility + 0.005 * (1.0 + over_tol) * (1.0 - self.patience))
             self.memory_flag  = self._clamp(self.memory_flag + 0.01 * (1.0 + over_tol))
 
+        # High-water mark, taken AFTER this step's friction has been applied and
+        # BEFORE this step's relief can pull it back down, so a spike that is
+        # relieved within the same step is still recorded. Monotone by
+        # construction: max() never lowers it, and nothing else writes it.
+        # (Until 2026-12-02 this ran after relief, as in the ICEBURG original;
+        # a friction-and-resolve step then recorded its post-relief value.)
+        self.peak_frustration = max(
+            self.peak_frustration,
+            self._clamp(float(frustration)),
+        )
+
         if resolved:
             # Relief climbs toward trust_baseline + a small bounded overshoot,
             # NOT toward 1.0. Reads whatever frustration/trust the friction
@@ -304,13 +319,6 @@ class IvrFrictionEngine:
         actual_norm = self._clamp(actual / self._WAIT_NORMALIZATION_SECONDS)
         perceived_wait = self._clamp(actual_norm * (1.0 + self._DILATION_K * frustration))
 
-        # High-water mark, taken AFTER this step's frustration is final and
-        # BEFORE any later relief can pull it back down. Monotone by
-        # construction: max() never lowers it, and nothing else writes it.
-        self.peak_frustration = max(
-            self.peak_frustration,
-            self._clamp(float(frustration)),
-        )
 
         return IvrPerceivedWaitDynamics(
             perceived_wait=perceived_wait,

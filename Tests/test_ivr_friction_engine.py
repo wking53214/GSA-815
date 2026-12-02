@@ -169,6 +169,15 @@ def test_peak_frustration_is_a_never_decaying_high_water_mark():
     assert p.peak_frustration == peak
 
 
+
+def test_peak_keeps_a_spike_that_is_relieved_in_the_same_step():
+    """A step can take friction and resolve at once. The spike happened before
+    the relief, so the high-water mark must hold the pre-relief value."""
+    p = IvrFrictionEngine()
+    out = p.update_after_step(dyn(friction_event=3, frustration=0.6, resolved=True))
+    assert p.peak_frustration > out.frustration
+    assert p.peak_frustration == pytest.approx(out.frustration + p._RELIEF_RATE)
+
 def test_reset_for_new_call_clears_per_call_state_only():
     p = IvrFrictionEngine()
     p.update_after_step(dyn(friction_event=1))
