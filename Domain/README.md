@@ -15,14 +15,15 @@ that path has its own request/decision types and doesn't import from here.
   `snapshot()`/`to_dict()` are JSON-safe serializations for telemetry.
 
 - **`Emotion.py`** -- `Emotion` enum: `NEUTRAL`, `IMPATIENT`,
-  `FRUSTRATED`, `ANGRY` (values 0-3, fixed order). Used as the emotion
-  axis of `CallerState` and as an RL input feature (`Engines/rl_ppo_adaptive.py`
-  one-hot encodes it via `encode_state`).
+  `FRUSTRATED`, `ANGRY` (values 0-3, fixed order). Nothing in this
+  repository imports it now: `CallerState` comes from `cns.caller` (see
+  `CallerState.py`), and `Engines/rl_ppo_adaptive.py`, which one-hot encoded
+  it, was removed on 25 July 2026 (see `Engines/README.md`).
 
 - **`Intent.py`** -- `Intent` enum: `BILLING`, `TECH_SUPPORT`, `CANCEL`,
   `UPGRADE`, `COMPLAINT`, `SALES`, `GENERAL`, `OTHER` (values 0-7, fixed
-  order). Same role as `Emotion.py`: routing/RL input feature and
-  `CallerState`'s intent axis.
+  order). Same status as `Emotion.py`: nothing in this repository imports
+  it now.
 
 - **`QueueState.py`** -- `QueueState`: one queue's operational metrics
   (`active_calls`, `staffing`, `target_service_level`,
