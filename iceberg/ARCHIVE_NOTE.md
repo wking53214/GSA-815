@@ -1,0 +1,34 @@
+# About this folder
+
+This folder holds the Iceberg corrected IVR model. It is the work from a long design session (July to November 2026) that rebuilt Iceberg's simulation around how an IVR really works. Until now it existed only as zip files in a temporary chat workspace. It is stored here so it cannot be lost.
+
+## What changed in the model
+
+- **No queues.** An IVR has no queues, only direction. The call-flow graph has three kinds of node: a step (a menu or prompt), a resolution point (self-service answered the caller), and a handoff point (the door to the ACD opens). Iceberg's scope ends at the handoff.
+- **Journeys are data.** Each intent declares its own path through the menus. Menu depth is a setting, so "balance five menus deep" and "balance at position 1" are two configurations of the same model.
+- **Outcomes are structural.** A caller who reached a resolution or handoff point is a success. A caller who left before that is an abandonment. Frustration level never decides the outcome. It is recorded as a severity signal only.
+- **Path congestion replaces queue stress.** Callers at the same menu at the same moment are grouped, and their distress is rolled up so one badly struggling caller stays visible among many calm ones.
+- **Integration loop.** It steps many callers through the graph tick by tick, writes everything to a ledger, and can rebuild a whole run from that ledger alone.
+
+## Proof it runs
+
+On 2026-12-01, from this folder: 108 tests passed, 1 skipped (the skip is a GPU-only test). Python 3.13, with `pytest`, `hypothesis`, `numpy`, `torch` and `pydantic` installed. Run it with `python -m pytest Tests` from inside this folder.
+
+## How it sits in GSA-815
+
+- **Separate on purpose.** Nothing in GSA-815 imports this folder, and this folder imports nothing from GSA-815. GSA-815 also has its own `Model/`, `Sim/` and `Latent/` folders. Those are older and are not replaced by this PR.
+- **Not in CI's test run.** GSA-815's CI runs only `Tests/`, so this folder's tests are not run there.
+- **Lint.** CI's lint check does cover this folder. `ruff.toml` here switches off nine style rules that the preserved code breaks. Its comment says why.
+
+## Known gaps carried over
+
+- `PEAK_WEIGHT = 0.6` and all distress weights are placeholders, not calibrated.
+- `Aggregation/QueueStress.py`, `Domain/QueueState.py` and `Tests/test_queue_stress.py` are orphaned. Nothing uses them, and nobody has decided whether to keep or delete them.
+- `SDK/Models.py` still imports the deleted staffing engine. It is never imported by anything that runs.
+- `API/server.py` still wraps a mock simulator.
+- The governance specs in `Governance/` are design only, with no code.
+- There is no telephony adapter and no real data pipeline, and the graph is synthetic.
+
+## Two files left out on purpose
+
+`Engines/staffing_rl.py` and `Tests/test_staffing_rl.py` were deleted in the session (staffing needs data from past the ACD door, which Iceberg can never see). The newest zip still contained them, so they were dropped here to match the recorded final state.
