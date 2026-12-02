@@ -1,4 +1,4 @@
-# Row Count: 189
+# Row Count: 158
 
 """
 telemetry.py
@@ -34,6 +34,7 @@ Best‑in‑Class Notes
 """
 
 from __future__ import annotations
+import copy
 from dataclasses import dataclass
 from typing import Dict, Any, List
 import hashlib
@@ -96,6 +97,9 @@ class TelemetryKernel:
         identical sequence would never produce equal ledgers, which is
         exactly what test_telemetry_deterministic checks. Now uses a
         monotonic event count, which is reproducible by construction.
+
+        The payload is deep-copied when recorded, so the ledger cannot be
+        changed after the fact through the caller's own object.
         Also renamed the event_type key to `type` in the stored dict --
         every consumer (test_cluster_runner.py, ReplayEngine) reads `type`,
         not `event_type`; only the dict output changed, not this method's
@@ -104,7 +108,10 @@ class TelemetryKernel:
         evt = TelemetryEvent(
             timestamp=len(self.ledger),
             type=event_type,
-            payload=payload,
+            # Copied, not referenced (2026-12-02): a caller that changes its
+            # payload object after recording it would otherwise change the
+            # ledger and its structural hash after the fact.
+            payload=copy.deepcopy(payload),
         )
         self.ledger.append(evt.to_dict())
 

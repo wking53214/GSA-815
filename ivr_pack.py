@@ -37,6 +37,58 @@ from operational_resilience import setup_logging
 logger = setup_logging("IcebergProductionHarness")
 
 
+def observe_friction(journey: Any, long_wait: float) -> Tuple[int, List[FrictionEvent]]:
+    """Friction for one parsed call: (count, events).
+
+    With real per-visit waits (journey.stop_waits, from ivr_events), two rules
+    carried over from ICEBURG's derive_stimuli (2026-12-02):
+    - each wait is charged once, on the visit it happened. wait_times sums
+      repeat visits under one node name, and walking the journey charged that
+      sum once per visit, so two short waits at one queue could count as two
+      long ones;
+    - a return to a stop already visited in this call is friction in its own
+      right, as a "repeat" event (the type observe_perceive_core already
+      emits, with the same severity rule).
+    Without them, each journey node is charged its measured wait, and with no
+    measured waits at all the ingest-side estimate is used, both unchanged.
+    """
+    friction_events: List[FrictionEvent] = []
+    stop_waits = getattr(journey, "stop_waits", None) or []
+    if stop_waits:
+        friction_count = 0
+        visits: Dict[str, int] = {}
+        for node, wait in stop_waits:
+            if compute_friction(wait, long_wait):
+                friction_count += 1
+                friction_events.append(
+                    FrictionEvent(node=node, type="long_wait", severity=0.5, timestamp=0))
+            earlier = visits.get(node, 0)
+            visits[node] = earlier + 1
+            if earlier:
+                friction_count += 1
+                friction_events.append(
+                    FrictionEvent(node=node, type="repeat",
+                                  severity=min(0.3 * earlier, 1.0), timestamp=0))
+        return friction_count, friction_events
+    measured_waits = getattr(journey, "wait_times", {}) or {}
+    if not measured_waits:
+        return getattr(journey, "friction_count", 0), friction_events
+    friction_count = 0
+    for node in journey.journey:
+        node_wait = measured_waits.get(node, 0)
+        if compute_friction(node_wait, long_wait):
+            friction_count += 1
+            friction_events.append(
+                FrictionEvent(
+                    node=node,
+                    type="long_wait",
+                    severity=0.5,
+                    timestamp=0
+                )
+            )
+    return friction_count, friction_events
+
+
 @dataclass
 class _IvrCall:
     """What this pack remembers about one call between its steps."""
@@ -223,24 +275,8 @@ class IvrPack(DomainPack):
             parse_span.set_attribute("call.duration", journey.total_duration)
 
         # 2. Observe friction
-        friction_events = []
         measured_waits = getattr(journey, "wait_times", {}) or {}
-        if measured_waits:
-            friction_count = 0
-            for node in journey.journey:
-                node_wait = measured_waits.get(node, 0)
-                if compute_friction(node_wait, long_wait):
-                    friction_count += 1
-                    friction_events.append(
-                        FrictionEvent(
-                            node=node,
-                            type="long_wait",
-                            severity=0.5,
-                            timestamp=0
-                        )
-                    )
-        else:
-            friction_count = getattr(journey, "friction_count", 0)
+        friction_count, friction_events = observe_friction(journey, long_wait)
 
         # 3. Perceive emotional state
         emotion = h.observer.get_emotional_state(
