@@ -64,7 +64,7 @@ tags nothing gets the exact behavior this module always had.
 """
 
 import json
-from typing import List, Dict, Optional
+from typing import List, Dict, Optional, Tuple
 from dataclasses import dataclass, field
 from cassette_schema import validate_cassette
 from event_v1 import PROVENANCE_VERIFIED, PROVENANCE_ESTIMATED
@@ -205,6 +205,11 @@ class IcebergJourney:
     # A node absent from this dict simply wasn't tagged; downstream code
     # falls back to the name convention for that node only.
     node_roles: Dict[str, str] = field(default_factory=dict)
+    # (node, wait_seconds) for each real visit, in order, from ivr_events.
+    # Empty on the fallback heuristic path. wait_times sums repeat visits
+    # under one node name; this keeps each visit's own wait, so friction
+    # can charge a wait once, on the visit it happened (ivr_pack.assess).
+    stop_waits: List[Tuple[str, float]] = field(default_factory=list)
 
 class TwilioLogParser:
     """Parse Twilio call records into Iceberg journeys"""
@@ -256,6 +261,7 @@ class TwilioLogParser:
             journey = self._reconstruct_journey_from_events(events)
             wait_times = self._wait_times_from_events(events)
             node_roles = self._node_roles_from_events(events)
+            stop_waits = [(e.node, e.wait_seconds) for e in events]
             sources = ", ".join(sorted({e.source for e in events}))
             route_provenance = wait_provenance = PROVENANCE_VERIFIED
             route_method = f"twilio_log_ingestion: real per-node events from {sources}"
@@ -266,6 +272,7 @@ class TwilioLogParser:
             journey = self._reconstruct_journey(twilio_record)
             wait_times = self._extract_wait_times(twilio_record, journey)
             node_roles = {}  # heuristic path knows no roles -- see module docstring
+            stop_waits = []  # heuristic path has no real visits
             route_provenance = wait_provenance = PROVENANCE_ESTIMATED
             route_method = FALLBACK_ROUTE_METHOD
             wait_method = FALLBACK_WAIT_METHOD
@@ -292,6 +299,7 @@ class TwilioLogParser:
             wait_provenance=wait_provenance,
             wait_method=wait_method,
             node_roles=node_roles,
+            stop_waits=stop_waits,
         )
 
     def _reconstruct_journey_from_events(self, events: List[IVRNodeEvent]) -> List[str]:

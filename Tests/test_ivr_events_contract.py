@@ -234,3 +234,65 @@ def test_friction_counting_runs_the_same_on_a_real_journey(parser):
     ])
     journey = parser.parse_call_log(call)
     assert isinstance(journey.friction_count, int)
+
+
+# ---------------------------------------------------------------------------
+# Friction from real per-visit waits (ivr_pack.observe_friction). Two rules
+# carried over from ICEBURG's derive_stimuli: a wait is charged once, on the
+# visit it happened, and a return to a stop already visited is a "repeat".
+# ---------------------------------------------------------------------------
+
+LONG_WAIT = 60.0
+
+
+def _visits(*stops):
+    return [{"node": node, "wait_seconds": wait, "source": "taskrouter"} for node, wait in stops]
+
+
+def test_real_events_keep_each_visit_and_its_own_wait(parser):
+    journey = parser.parse_call_log(dict(BASE_CALL, ivr_events=_visits(
+        ("billing_queue", 40.0), ("agent_a", 10.0), ("billing_queue", 45.0))))
+    assert journey.stop_waits == [("billing_queue", 40.0), ("agent_a", 10.0), ("billing_queue", 45.0)]
+    assert journey.wait_times["billing_queue"] == 85.0  # unchanged: still the total
+
+
+def test_fallback_journey_has_no_visits(parser):
+    assert parser.parse_call_log(dict(BASE_CALL)).stop_waits == []
+
+
+def test_two_short_waits_at_one_queue_are_not_two_long_waits(parser):
+    from ivr_pack import observe_friction
+    journey = parser.parse_call_log(dict(BASE_CALL, ivr_events=_visits(
+        ("billing_queue", 40.0), ("agent_a", 10.0), ("billing_queue", 45.0))))
+    count, events = observe_friction(journey, LONG_WAIT)
+    # Before: the 85 s total was charged at both visits, two long waits.
+    assert [e.type for e in events] == ["repeat"]
+    assert count == 1
+
+
+def test_one_long_wait_is_charged_once_on_its_own_visit(parser):
+    from ivr_pack import observe_friction
+    journey = parser.parse_call_log(dict(BASE_CALL, ivr_events=_visits(
+        ("billing_queue", 90.0), ("agent_a", 10.0), ("billing_queue", 5.0))))
+    count, events = observe_friction(journey, LONG_WAIT)
+    assert [(e.node, e.type) for e in events] == [("billing_queue", "long_wait"),
+                                                   ("billing_queue", "repeat")]
+    assert count == 2
+
+
+def test_repeat_severity_grows_with_each_return(parser):
+    from ivr_pack import observe_friction
+    journey = parser.parse_call_log(dict(BASE_CALL, ivr_events=_visits(
+        ("billing_queue", 5.0), ("billing_queue", 5.0), ("billing_queue", 5.0))))
+    _, events = observe_friction(journey, LONG_WAIT)
+    assert [e.severity for e in events] == pytest.approx([0.3, 0.6])
+
+
+def test_fallback_journey_friction_is_unchanged(parser):
+    from ivr_pack import observe_friction
+    journey = parser.parse_call_log(dict(BASE_CALL, duration=500))
+    expected = sum(1 for node in journey.journey
+                   if journey.wait_times.get(node, 0) > LONG_WAIT)
+    count, events = observe_friction(journey, LONG_WAIT)
+    assert count == expected
+    assert all(e.type == "long_wait" for e in events)
