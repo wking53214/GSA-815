@@ -153,6 +153,16 @@ class GovernedPipeline:
     def _on_cassette_swapped(self, cassette):
         """Re-point pack components at a newly swapped-in cassette."""
 
+    def _on_assessed(self, assessment):
+        """Observe one case the pack has just assessed. Read-only.
+
+        Called once per record that reaches the pack: with the Assessment
+        after the kernel verdict and before the governance gate, or with the
+        pack's Rejection just before it is returned. It must not change the
+        assessment, the decision or the response, and it must not raise; a
+        subclass catches and records its own errors. No-op here.
+        """
+
     # ---- shared machinery ------------------------------------------------------
 
     def _init_optional_components(self):
@@ -297,6 +307,7 @@ class GovernedPipeline:
             # 1. The pack reads the record and describes the case.
             assessment = self.pack.assess(record, params)
             if isinstance(assessment, Rejection):
+                self._on_assessed(assessment)
                 return assessment.response
 
             # 2. Kernel: judge the episode. THE governance path, live.
@@ -358,6 +369,9 @@ class GovernedPipeline:
             # 3. Pack side effects that follow the verdict (IVR: metrics and
             # intent learning). Not part of the governance decision.
             self.pack.on_assessed(assessment)
+
+            # 3b. Subclass observers (read-only; see _on_assessed).
+            self._on_assessed(assessment)
 
             # 4. Governance gate
             claude_decision = None

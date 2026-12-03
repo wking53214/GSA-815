@@ -4,6 +4,7 @@ Prometheus Metrics - Real observability for Iceberg
 Exports: drift detection, RL loss, governance actions, queue wait times, abandonment rates
 """
 
+import logging
 from dataclasses import dataclass
 from typing import Dict
 from collections import defaultdict
@@ -32,6 +33,18 @@ class PrometheusMetrics:
         self.wait_times = []
         self.resolution_times = []
         self.rl_losses = []
+
+        # Caller drift (advisory; see caller_drift_monitor.LiveCallerDrift)
+        self.caller_drift = None
+        self.caller_drift_errors = 0
+
+    def record_caller_drift(self, status):
+        """Hold the latest advisory caller drift status (None: monitor off)."""
+        self.caller_drift = status
+
+    def record_caller_drift_error(self):
+        """Count a caller drift monitor failure (the call itself is unaffected)."""
+        self.caller_drift_errors += 1
     
     def record_call(self, wait_time: float, resolved: bool, resolution_time: float):
         """Record call outcome"""
@@ -118,8 +131,69 @@ class PrometheusMetrics:
         
         for queue, staffed in self.staffed_agents.items():
             lines.append(f"iceberg_staffed_agents{{queue=\"{queue}\"}} {staffed}")
+
+        lines.extend(self._caller_drift_lines())
         
         return "\n".join(lines)
+
+    _DRIFT_VERDICTS = ("STABLE", "DRIFTING", "DETERIORATING", "DATA_FAULT")
+
+    def _caller_drift_lines(self):
+        """Advisory caller drift gauges. No decision reads them.
+
+        A malformed status drops the drift gauges (the error counter stays);
+        it never breaks the rest of the export.
+        """
+        errors_only = [
+            "# HELP iceberg_caller_drift_errors_total Advisory caller drift monitor failures (calls unaffected)",
+            "# TYPE iceberg_caller_drift_errors_total counter",
+            f"iceberg_caller_drift_errors_total {self.caller_drift_errors}",
+        ]
+        s = self.caller_drift
+        if s is None:
+            # off: by setting (nothing to show) or because its settings were unusable (show the count)
+            return errors_only if self.caller_drift_errors else []
+        if s.get("state") == "error":
+            return errors_only
+        try:
+            return self._caller_drift_gauges()
+        except Exception as exc:  # noqa: BLE001 -- advisory gauges must not break /metrics
+            logging.getLogger(__name__).warning("caller drift gauges dropped: %s", str(exc)[:400])
+            return errors_only
+
+    def _caller_drift_gauges(self):
+        lines = [
+            "# HELP iceberg_caller_drift_errors_total Advisory caller drift monitor failures (calls unaffected)",
+            "# TYPE iceberg_caller_drift_errors_total counter",
+            f"iceberg_caller_drift_errors_total {self.caller_drift_errors}",
+        ]
+        s = self.caller_drift
+        lines += [
+            "# HELP iceberg_caller_drift_learning Advisory: 1 while the in-memory baseline is still being learned",
+            "# TYPE iceberg_caller_drift_learning gauge",
+            f"iceberg_caller_drift_learning {1 if s['state'] == 'learning' else 0}",
+            "# HELP iceberg_caller_drift_baseline_calls Advisory: calls in the baseline so far",
+            "# TYPE iceberg_caller_drift_baseline_calls gauge",
+            f"iceberg_caller_drift_baseline_calls {s['baseline_calls_seen']}",
+            "# HELP iceberg_caller_drift_intervals_scored Advisory: intervals scored since the baseline started",
+            "# TYPE iceberg_caller_drift_intervals_scored counter",
+            f"iceberg_caller_drift_intervals_scored {s['intervals_scored']}",
+        ]
+        r = s.get("last_result")
+        if r is None:
+            return lines
+        lines += ["# HELP iceberg_caller_drift_verdict Advisory: last interval verdict (1 = current)",
+                  "# TYPE iceberg_caller_drift_verdict gauge"]
+        lines += [f"iceberg_caller_drift_verdict{{verdict=\"{v}\"}} {1 if r['verdict'] == v else 0}"
+                  for v in self._DRIFT_VERDICTS]
+        lines += ["# HELP iceberg_caller_drift_energy Advisory: last interval drift energy",
+                  "# TYPE iceberg_caller_drift_energy gauge",
+                  f"iceberg_caller_drift_energy {r['drift_energy']}",
+                  "# HELP iceberg_caller_drift_signal Advisory: last interval drift per signal (absent = not judged)",
+                  "# TYPE iceberg_caller_drift_signal gauge"]
+        lines += [f"iceberg_caller_drift_signal{{signal=\"{k}\"}} {v}"
+                  for k, v in r["signals"].items() if v is not None]
+        return lines
     
     def get_summary(self) -> Dict:
         """Get summary of current metrics"""

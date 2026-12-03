@@ -54,6 +54,17 @@ def _monitor(pop=None):
     return CallerDriftMonitor(CallerBaseline.from_signals(pop), DriftConfig()), pop
 
 
+def test_a_spread_out_population_scored_against_itself_is_exactly_stable():
+    """Two-humped friction, wide frustration and patience: the very population the baseline was built from
+    shows zero drift on every signal. (Clipping each call before averaging used to make this DRIFTING.)"""
+    pop = [_call(f"s{i}", frustration=0.0 if i % 2 else 0.6, patience=0.9 if i % 2 else 0.2,
+                 friction=0 if i % 2 else 4) for i in range(100)]
+    mon, _ = _monitor(pop)
+    res = mon.evaluate_interval(pop)
+    assert res.verdict == DriftVerdict.STABLE, res.rationale
+    assert (res.frustration_drift, res.patience_drift, res.friction_drift) == (0.0, 0.0, 0.0)
+
+
 def test_stable_population_not_flagged():
     mon, _ = _monitor()
     res = mon.evaluate_interval(_stable_population(seed=2))

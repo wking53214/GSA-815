@@ -3,6 +3,15 @@
 Dated, human-readable summary of notable changes. Git history has the full
 detail; this is the skim version.
 
+## 2026-12-03
+
+- **Caller drift monitor on the live call path.** `GovernedPipeline._on_assessed` (a no-op hook) runs after each
+  call's assessment; `IcebergProductionHarness` feeds it to the monitor. Output is advisory only: a `caller_drift`
+  section in the `process_batch` summary and `iceberg_caller_drift_*` Prometheus metrics. Nothing is written to the
+  ledger and nothing reads a verdict. The baseline is per process (first 500 calls, then blocks of 200, from harness
+  config) and restarts on a cassette swap. A monitor failure is counted and logged and never changes a call result.
+  Drift is now scored as the shift in the population mean: the 2026-12-02 scoring flagged stable traffic.
+
 ## 2026-12-02
 
 - **Caller drift monitor (library; nothing calls it yet).** `caller_drift_monitor.py` learns a baseline from an
