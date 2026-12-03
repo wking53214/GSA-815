@@ -4,6 +4,7 @@ Prometheus Metrics - Real observability for Iceberg
 Exports: drift detection, RL loss, governance actions, queue wait times, abandonment rates
 """
 
+import logging
 from dataclasses import dataclass
 from typing import Dict
 from collections import defaultdict
@@ -138,9 +139,29 @@ class PrometheusMetrics:
     _DRIFT_VERDICTS = ("STABLE", "DRIFTING", "DETERIORATING", "DATA_FAULT")
 
     def _caller_drift_lines(self):
-        """Advisory caller drift gauges. No decision reads them."""
-        if self.caller_drift is None:
-            return []
+        """Advisory caller drift gauges. No decision reads them.
+
+        A malformed status drops the drift gauges (the error counter stays);
+        it never breaks the rest of the export.
+        """
+        errors_only = [
+            "# HELP iceberg_caller_drift_errors_total Advisory caller drift monitor failures (calls unaffected)",
+            "# TYPE iceberg_caller_drift_errors_total counter",
+            f"iceberg_caller_drift_errors_total {self.caller_drift_errors}",
+        ]
+        s = self.caller_drift
+        if s is None:
+            # off: by setting (nothing to show) or because its settings were unusable (show the count)
+            return errors_only if self.caller_drift_errors else []
+        if s.get("state") == "error":
+            return errors_only
+        try:
+            return self._caller_drift_gauges()
+        except Exception as exc:  # noqa: BLE001 -- advisory gauges must not break /metrics
+            logging.getLogger(__name__).warning("caller drift gauges dropped: %s", str(exc)[:400])
+            return errors_only
+
+    def _caller_drift_gauges(self):
         lines = [
             "# HELP iceberg_caller_drift_errors_total Advisory caller drift monitor failures (calls unaffected)",
             "# TYPE iceberg_caller_drift_errors_total counter",

@@ -89,6 +89,53 @@ def test_a_failing_monitor_leaves_every_result_unchanged_and_is_counted():
     assert f"iceberg_caller_drift_errors_total {len(records)}" in broken.export_metrics()
 
 
+def test_a_monitor_that_fails_everywhere_breaks_no_entry_point():
+    broken, off = _harness(**SMALL), _harness(**SMALL, caller_drift_enabled=False)
+
+    def boom(*_args):
+        raise RuntimeError("monitor bug")
+
+    for name in ("observe", "observe_assessment", "status", "reset"):
+        setattr(broken.caller_drift, name, boom)
+    records = _mixed_records(broken)
+    with_broken, without = broken.process_batch(records), off.process_batch(records)
+    assert with_broken["results"] == without["results"]
+    assert with_broken["caller_drift"] == {"advisory": True, "state": "error",
+                                           "error": "status unavailable; see the log"}
+    before = broken.metrics.caller_drift_errors
+    assert before >= len(records)
+
+    broken.swap_cassette(CassetteLoader().load_cassette("ivr"))  # reset and status both raise
+    assert broken.metrics.caller_drift_errors > before
+
+    text = broken.export_metrics()
+    assert "iceberg_calls_total" in text
+    assert f"iceberg_caller_drift_errors_total {broken.metrics.caller_drift_errors}" in text
+    assert "iceberg_caller_drift_learning" not in text
+
+
+def test_a_malformed_status_drops_only_the_drift_gauges():
+    h = _harness(**SMALL)
+    h.metrics.record_caller_drift({"state": "learning"})  # missing keys
+    text = h.export_metrics()
+    assert "iceberg_calls_total" in text and "iceberg_caller_drift_errors_total 0" in text
+    assert "iceberg_caller_drift_learning" not in text
+
+
+@pytest.mark.parametrize("bad", [
+    {"caller_drift_thresholds": {"no_such_threshold": 1.0}},
+    {"caller_drift_baseline_calls": 0},
+    {"caller_drift_interval_calls": -5},
+])
+def test_unusable_settings_turn_the_monitor_off_and_the_harness_still_runs(bad):
+    h, off = _harness(**bad), _harness(caller_drift_enabled=False)
+    assert h.caller_drift is None and h.caller_drift_status() is None
+    assert h.metrics.caller_drift_errors == 1
+    records = _baseline_records(h, "B", 4)
+    assert h.process_batch(records)["results"] == off.process_batch(records)["results"]
+    assert "iceberg_caller_drift_errors_total 1" in h.export_metrics()
+
+
 def test_a_disabled_monitor_outputs_nothing():
     h = _harness(caller_drift_enabled=False)
     summary = h.process_batch(_baseline_records(h))

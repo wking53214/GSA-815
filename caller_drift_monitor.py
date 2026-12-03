@@ -379,6 +379,7 @@ class LiveCallerDrift:
     State lives in this process's memory. A restart, a recreated harness (`resilient_harness` rebuilds the harness
     after a failure), a cassette swap, and each worker of a multi-worker API server all start their own baseline.
     `status()` says how far learning has got, so a restart reads as a restart and not as a clean result.
+    It is not thread-safe; under a threaded server its counts can be off (the harness guards calls against its errors).
     """
 
     def __init__(self, baseline_calls: int = DEFAULT_BASELINE_CALLS, interval_calls: int = DEFAULT_INTERVAL_CALLS,

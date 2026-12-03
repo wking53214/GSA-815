@@ -60,11 +60,16 @@ class IcebergProductionHarness(GovernedPipeline):
         # for drift against a baseline learned from this process's first
         # calls. Settings come from harness config, not the cassette: they
         # are monitoring settings and no decision reads the result. Off when
-        # caller_drift_enabled is False.
-        self.caller_drift = (LiveCallerDrift.from_harness_config(self.config)
-                             if self.config.get("caller_drift_enabled", True) else None)
-        self._publish_caller_drift()
+        # caller_drift_enabled is False. A setting it cannot use (an unknown
+        # threshold name, a window below 1) turns it off, logged and counted:
+        # a monitoring typo must not stop the harness from being built.
+        self.caller_drift = None
         self._caller_drift_fed = False
+        if self.config.get("caller_drift_enabled", True):
+            self.caller_drift = self._caller_drift_guarded(
+                lambda: LiveCallerDrift.from_harness_config(self.config),
+                "caller drift settings unusable; the monitor is off")
+        self._publish_caller_drift()
 
     def _init_domain_optional_components(self):
         """Initialize IVR components that require external credentials"""
@@ -87,7 +92,8 @@ class IcebergProductionHarness(GovernedPipeline):
         # A new governance_trigger changes which calls count as governed, so
         # the old baseline no longer describes the same thing.
         if self.caller_drift is not None:
-            self.caller_drift.reset("cassette swap")
+            self._caller_drift_guarded(lambda: self.caller_drift.reset("cassette swap"),
+                                       "caller drift reset failed")
             self._publish_caller_drift()
 
     def _on_assessed(self, assessment):
@@ -95,24 +101,36 @@ class IcebergProductionHarness(GovernedPipeline):
         self._caller_drift_fed = True
         self._observe_caller_drift(lambda: self.caller_drift.observe_assessment(assessment))
 
+    def _caller_drift_guarded(self, fn, what):
+        """Run one caller drift step. A failure is logged and counted, never raised."""
+        try:
+            return fn()
+        except Exception as exc:  # noqa: BLE001 -- an advisory monitor must never change a call
+            self.metrics.record_caller_drift_error()
+            logger.warning(f"{what}; calls are unaffected",
+                           extra={"extra_data": {"error": str(exc)[:400]}})
+            return None
+
     def _observe_caller_drift(self, feed):
         if self.caller_drift is None:
             return
-        try:
-            feed()
-            self._publish_caller_drift()
-        except Exception as exc:  # noqa: BLE001 -- an advisory monitor must never change a call
-            self.metrics.record_caller_drift_error()
-            logger.warning("caller drift monitor failed; the call is unaffected",
-                           extra={"extra_data": {"error": str(exc)[:400]}})
+        self._caller_drift_guarded(feed, "caller drift monitor failed")
+        self._publish_caller_drift()
 
     def _publish_caller_drift(self):
-        self.metrics.record_caller_drift(
-            self.caller_drift.status() if self.caller_drift is not None else None)
+        self.metrics.record_caller_drift(self.caller_drift_status())
 
     def caller_drift_status(self):
-        """Advisory caller drift status, or None when the monitor is off."""
-        return self.caller_drift.status() if self.caller_drift is not None else None
+        """Advisory caller drift status, or None when the monitor is off.
+
+        If the status cannot be read, a minimal advisory dict that names the
+        error (the failure is logged and counted).
+        """
+        if self.caller_drift is None:
+            return None
+        status = self._caller_drift_guarded(self.caller_drift.status, "caller drift status failed")
+        return status if status is not None else {
+            "advisory": True, "state": "error", "error": "status unavailable; see the log"}
 
     def _assemble_live_episode(self, *args, **kwargs):
         """Kept so existing callers keep working. The logic lives in the IVR pack."""
