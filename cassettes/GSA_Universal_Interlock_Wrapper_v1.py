@@ -12,7 +12,10 @@ Architecture:
    - ComposableLegoModule: Standard interface for processing modules
    - SyntacticValidationLayer: Text governance (pronouns, hedging, paradoxes)
    - PipelineCycleManager: Main operational engine (error tracking, regime detection)
-   - GsaUniversalAdapter: Universal wrapper that enforces interlock history
+   - GsaUniversalAdapter: Universal wrapper that stamps each step with a chained hash. It does not
+     verify the inbound hash; a receiver checks a step with verify_interlock. Unkeyed, the hash is
+     SHA-256 anyone can recompute, so it shows ordering, not authorship; pass chain_key to make each
+     stamp an HMAC-SHA256 only key holders can produce.
    - CryptographicAuditFramework: Tamper-evident logging with HMAC-SHA256
 """
 
@@ -77,7 +80,8 @@ def compute_state_signature(
     upstream_hash: str,
     iteration: int,
     envelope: ContextEnvelope,
-    extra_anchors: Optional[List[str]] = None
+    extra_anchors: Optional[List[str]] = None,
+    key: Optional[bytes] = None,
 ) -> str:
     """Creates a unique digital fingerprint based on the data and its history."""
     serialized_payload = json.dumps(envelope.payload_data, sort_keys=True, default=str)
@@ -89,7 +93,18 @@ def compute_state_signature(
         f"graph:[{sorted_anchors}]||payload:{serialized_payload}||"
         f"session:{serialized_session}"
     )
+    if key is not None:
+        return hmac.new(key, buffer_source.encode("utf-8"), hashlib.sha256).hexdigest()
     return hashlib.sha256(buffer_source.encode("utf-8")).hexdigest()
+
+
+def verify_interlock(upstream_hash: str, envelope: ContextEnvelope, key: Optional[bytes] = None) -> bool:
+    """True when the envelope's gsa_interlock_hash is the stamp of this envelope over `upstream_hash`.
+    `upstream_hash` must come from the receiver's own record, not from the envelope's headers."""
+    headers = envelope.header_mapping
+    provided = headers.get("gsa_interlock_hash")
+    expected = compute_state_signature(upstream_hash, headers.get("gsa_loop_iteration", 0), envelope, key=key)
+    return isinstance(provided, str) and hmac.compare_digest(provided, expected)
 
 
 class CryptographicAuditFramework:
@@ -206,7 +221,10 @@ class PipelineCycleManager:
 
 class GsaUniversalAdapter:
     """The master controller that wraps modules and enforces history tracking."""
-    def __init__(self, underlying_module: ComposableLegoModule) -> None:
+    def __init__(self, underlying_module: ComposableLegoModule, chain_key: Optional[bytes] = None) -> None:
+        if chain_key is not None and not chain_key:
+            raise ValueError("chain_key must be non-empty bytes, or None for an unkeyed chain")
+        self._chain_key = chain_key
         self.module = underlying_module
         self.actor_name = type(underlying_module).__name__
 
@@ -221,7 +239,7 @@ class GsaUniversalAdapter:
 
         # Stamp outbound metrics
         next_iteration = current_iteration + 1
-        outbound_hash = compute_state_signature(upstream_hash, next_iteration, output_envelope)
+        outbound_hash = compute_state_signature(upstream_hash, next_iteration, output_envelope, key=self._chain_key)
 
         headers["gsa_interlock_hash"] = outbound_hash
         headers["gsa_loop_iteration"] = next_iteration
