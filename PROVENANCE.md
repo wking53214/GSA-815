@@ -17,6 +17,12 @@ domain-specific consumer of it.
 | 2026-08-28 → 09-03 | Prior sessions' PRs #1–#5: flagged the governance-core status, fixed the dependency blocker (dropped the shadowing `governance/__init__.py`, vendored the owed IVR modules), relocated the synthetic caller data, received the IVR island + `telemetry_pipeline` from the kernel's own IVR scrub, added a ghost-buster baseline. |
 | 2026-09-03 | This housekeeping pass: README/PROVENANCE reality-align, dead-weight sweep, `GSA-2/` split to the archived [`GSA-Master-Kernel`](https://github.com/wking53214/GSA-Master-Kernel) repo, kernel-as-submodule + CI. See `docs/CHANGELOG.md`. |
 
+## Ported from outside the repository
+
+| Date | File | Origin |
+|---|---|---|
+| 2026-12-02 | `caller_drift_monitor.py`, `Tests/test_caller_drift_monitor.py` | A 2026-06-28 Sentinel prototype, `caller_drift_monitor.py` and `test_caller_drift.py`, that existed only on Google Drive (SHA-256 `4898c9e9981449f05c0fca7287ef81b24a6d9c1c580cc9134e2b7ae34f589de3` and `c6e29cd16d29f34201ae61ca298e1de6a55dc9a9a40113a9e1b37b207c652620`). The originals are kept verbatim in the private Graveyard repository, burial `google-drive/2026-12-02-drive-only-work`. The prototype read a synthetic call CSV; the port reads the live path's `IvrPack.assess` output instead. |
+
 ## How it runs
 
 GSA-815 imports ~16 modules from the `sentinel_os` kernel (`episode`,

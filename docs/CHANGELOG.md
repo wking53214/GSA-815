@@ -3,6 +3,15 @@
 Dated, human-readable summary of notable changes. Git history has the full
 detail; this is the skim version.
 
+## 2026-12-02
+
+- **Caller drift monitor (library; nothing calls it yet).** `caller_drift_monitor.py` learns a baseline from an
+  earliest window of calls and scores later windows for drift in five signals: inferred frustration, inferred
+  patience, friction, routing honesty (governed calls that never reach an agent or escalation stop, counted only
+  on VERIFIED routes) and the intent mix. Unreadable calls are faults; past 30% the window is DATA_FAULT.
+  It reads `IvrPack.assess` results through `call_signals_from_assessment` / `signals_from_records`. Ported from
+  a June prototype that existed only on Google Drive (see PROVENANCE.md). Thresholds are illustrative.
+
 ## 2026-11-16
 
 - **Kernel pin moved to sentinel_os `cf4bbc1` (its `main`).** The old pin,
