@@ -276,9 +276,14 @@ class CallerDriftMonitor:
 
         n = len(clean)
         per = [(call.call_id, self._per_call(call)) for call in clean]
-        frustration = sum(p["frustration"] for _, p in per) / n
-        patience = sum(p["patience"] for _, p in per) / n
-        friction = sum(p["friction"] for _, p in per) / n
+        # Population drift is the shift of the interval's mean from the baseline mean, clipped at zero AFTER
+        # averaging. Averaging per-call values that were each clipped at zero first would count every call
+        # above the baseline mean and none below it, so an unchanged population (any population with spread)
+        # would score as drifting against itself. The per-call values are kept for naming the top movers.
+        frustration = max(0.0, sum(x.frustration for x in clean) / n - b.mean_frustration)
+        patience = max(0.0, b.mean_patience - sum(x.patience for x in clean) / n)
+        friction = max(0.0, (sum(x.friction_count for x in clean) / n - b.mean_friction)
+                       / max(b.std_friction, c.friction_std_floor))
 
         governed = [x for x in clean if x.governed and x.route_verified]
         if len(governed) >= c.min_governed_for_routing:
