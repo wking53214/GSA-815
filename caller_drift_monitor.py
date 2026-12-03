@@ -28,8 +28,12 @@ share of faults in an interval reaches `fault_rate_fault`, the interval is repor
 
 WHAT IT DOES NOT DO
 -------------------
-- Nothing calls it yet. It is a library: `call_signals_from_assessment` and `signals_from_records` turn the live
-  path's per-call output into its input. Scheduling intervals and acting on a verdict are not built.
+- It does not act. It runs on the live call path (`process_call`): `IcebergProductionHarness` feeds every
+  assessment to `LiveCallerDrift` (below), which learns a baseline from the first calls the process sees and
+  then scores consecutive intervals. Verdicts go to Prometheus gauges and the `process_batch` summary, labelled
+  advisory. No routing or governance decision reads them, and nothing is written to the ledger.
+- Its baseline lives in process memory. A restart, a recreated harness, a cassette swap and each API worker
+  start their own; `LiveCallerDrift.status()` reports how far learning has got.
 - It does not measure caller emotion. `frustration` and `patience` are ESTIMATED: `observe_perceive_core`
   infers them from friction and elapsed time, and friction comes from waits that are themselves ESTIMATED on
   the fallback ingest path. Drift in them is drift in waits and friction, reported under those names.
@@ -351,3 +355,121 @@ class CallerDriftMonitor:
         }[dominant]
         lead = "Deteriorating" if verdict == DriftVerdict.DETERIORATING else "Drifting"
         return f"{lead}: {text}."
+
+
+# ---- the live runner: feeds the monitor from the call path ------------------------------------------------
+
+#: Defaults for the live runner. Harness config may override each (`caller_drift_baseline_calls`,
+#: `caller_drift_interval_calls`, `caller_drift_thresholds`). They are monitoring settings, not governance
+#: parameters: no decision reads them, and they are deliberately not cassette parameters.
+DEFAULT_BASELINE_CALLS = 500
+DEFAULT_INTERVAL_CALLS = 200
+
+ADVISORY_NOTE = ("advisory: describes the caller population; no routing or governance decision reads it. "
+                 "Baseline and intervals are held in this process's memory only.")
+
+
+class LiveCallerDrift:
+    """Learn a baseline from the first calls a process sees, then score each following interval.
+
+    Fed one live-path assessment at a time (`observe`), after the pack has assessed the call and before the
+    governance gate. It only reads the assessment. Intervals are consecutive and do not overlap: when an
+    interval fills, it is scored and a new one starts.
+
+    State lives in this process's memory. A restart, a recreated harness (`resilient_harness` rebuilds the harness
+    after a failure), a cassette swap, and each worker of a multi-worker API server all start their own baseline.
+    `status()` says how far learning has got, so a restart reads as a restart and not as a clean result.
+    """
+
+    def __init__(self, baseline_calls: int = DEFAULT_BASELINE_CALLS, interval_calls: int = DEFAULT_INTERVAL_CALLS,
+                 config: Optional[DriftConfig] = None):
+        if baseline_calls < 1 or interval_calls < 1:
+            raise ValueError("baseline_calls and interval_calls must be at least 1")
+        self.baseline_calls = int(baseline_calls)
+        self.interval_calls = int(interval_calls)
+        self.config = config or DriftConfig()
+        self.reset("process start")
+
+    @classmethod
+    def from_harness_config(cls, cfg: Dict[str, Any]) -> "LiveCallerDrift":
+        thresholds = cfg.get("caller_drift_thresholds") or {}
+        return cls(baseline_calls=cfg.get("caller_drift_baseline_calls", DEFAULT_BASELINE_CALLS),
+                   interval_calls=cfg.get("caller_drift_interval_calls", DEFAULT_INTERVAL_CALLS),
+                   config=DriftConfig(**thresholds))
+
+    def reset(self, reason: str) -> None:
+        """Forget the baseline and start learning again."""
+        self._learning: List[Observation] = []
+        self._interval: List[Observation] = []
+        self.monitor: Optional[CallerDriftMonitor] = None
+        self.baseline_reason = reason
+        self.intervals_scored = 0
+        self.last_result: Optional[DriftResult] = None
+        self.last_baseline_error: Optional[str] = None
+
+    def observe_assessment(self, assessment: Any) -> Optional[DriftResult]:
+        return self.observe(call_signals_from_assessment(assessment))
+
+    def observe(self, obs: Observation) -> Optional[DriftResult]:
+        """Take one call. Returns the DriftResult when this call completes an interval, else None."""
+        if self.monitor is None:
+            self._learning.append(obs)
+            if len(self._learning) >= self.baseline_calls:
+                try:
+                    self.monitor = CallerDriftMonitor(CallerBaseline.from_signals(self._learning), self.config)
+                except ValueError as exc:
+                    # every baseline call was a fault: say so and learn again
+                    self.last_baseline_error = str(exc)
+                self._learning = []
+            return None
+        self._interval.append(obs)
+        if len(self._interval) < self.interval_calls:
+            return None
+        result = self.monitor.evaluate_interval(self._interval)
+        self._interval = []
+        self.intervals_scored += 1
+        self.last_result = result
+        return result
+
+    @property
+    def state(self) -> str:
+        return "learning" if self.monitor is None else "monitoring"
+
+    def status(self) -> Dict[str, Any]:
+        r = self.last_result
+        out: Dict[str, Any] = {
+            "advisory": True,
+            "note": ADVISORY_NOTE,
+            "state": self.state,
+            "baseline_started_by": self.baseline_reason,
+            "baseline_calls_seen": len(self._learning) if self.monitor is None else self.monitor.baseline.n,
+            "baseline_calls_needed": self.baseline_calls,
+            "interval_calls_seen": len(self._interval),
+            "interval_calls_needed": self.interval_calls,
+            "intervals_scored": self.intervals_scored,
+            "last_baseline_error": self.last_baseline_error,
+            "last_verdict": r.verdict.value if r else None,
+            "last_result": None,
+        }
+        if self.monitor is None:
+            out["summary"] = (f"learning, {len(self._learning)} of {self.baseline_calls} baseline calls "
+                              f"(started by {self.baseline_reason})")
+        elif r is None:
+            out["summary"] = (f"monitoring, first interval {len(self._interval)} of {self.interval_calls} calls; "
+                              "no verdict yet")
+        else:
+            out["summary"] = f"monitoring, last interval {r.verdict.value}: {r.rationale}"
+        if r is not None:
+            out["last_result"] = {
+                "verdict": r.verdict.value, "drift_energy": r.drift_energy, "n_calls": r.n_calls,
+                "n_faults": r.n_faults, "fault_rate": r.fault_rate,
+                "signals": {
+                    "frustration": r.frustration_drift, "patience": r.patience_drift,
+                    "friction": r.friction_drift, "routing_honesty": r.routing_honesty_drift,
+                    "reason_mix": r.reason_mix_drift,
+                },
+                "verified_route_share": r.verified_route_share, "dominant_signal": r.dominant_signal,
+                "rationale": r.rationale, "top_contributors": [list(t) for t in r.top_contributors],
+                "fault_reasons": dict(r.fault_reasons), "assumptions": list(r.assumptions),
+            }
+        return out

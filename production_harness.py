@@ -22,6 +22,10 @@ from queue_staffing_bayes_integration import (
 )
 from governed_pipeline import GovernedPipeline
 from ivr_pack import IvrPack
+from caller_drift_monitor import CallFault, LiveCallerDrift
+from operational_resilience import setup_logging
+
+logger = setup_logging("IcebergProductionHarness")
 
 
 class IcebergProductionHarness(GovernedPipeline):
@@ -52,6 +56,16 @@ class IcebergProductionHarness(GovernedPipeline):
         # Operations
         self.bayes = BayesianIntentEngine()
 
+        # Caller drift (advisory, read-only). Watches the caller population
+        # for drift against a baseline learned from this process's first
+        # calls. Settings come from harness config, not the cassette: they
+        # are monitoring settings and no decision reads the result. Off when
+        # caller_drift_enabled is False.
+        self.caller_drift = (LiveCallerDrift.from_harness_config(self.config)
+                             if self.config.get("caller_drift_enabled", True) else None)
+        self._publish_caller_drift()
+        self._caller_drift_fed = False
+
     def _init_domain_optional_components(self):
         """Initialize IVR components that require external credentials"""
 
@@ -70,6 +84,35 @@ class IcebergProductionHarness(GovernedPipeline):
     def _on_cassette_swapped(self, cassette):
         self.sentinel = SentinelCore(cassette)
         self.twilio_parser.cassette = cassette
+        # A new governance_trigger changes which calls count as governed, so
+        # the old baseline no longer describes the same thing.
+        if self.caller_drift is not None:
+            self.caller_drift.reset("cassette swap")
+            self._publish_caller_drift()
+
+    def _on_assessed(self, assessment):
+        """Feed the caller drift monitor. Read-only; never changes the call."""
+        self._caller_drift_fed = True
+        self._observe_caller_drift(lambda: self.caller_drift.observe_assessment(assessment))
+
+    def _observe_caller_drift(self, feed):
+        if self.caller_drift is None:
+            return
+        try:
+            feed()
+            self._publish_caller_drift()
+        except Exception as exc:  # noqa: BLE001 -- an advisory monitor must never change a call
+            self.metrics.record_caller_drift_error()
+            logger.warning("caller drift monitor failed; the call is unaffected",
+                           extra={"extra_data": {"error": str(exc)[:400]}})
+
+    def _publish_caller_drift(self):
+        self.metrics.record_caller_drift(
+            self.caller_drift.status() if self.caller_drift is not None else None)
+
+    def caller_drift_status(self):
+        """Advisory caller drift status, or None when the monitor is off."""
+        return self.caller_drift.status() if self.caller_drift is not None else None
 
     def _assemble_live_episode(self, *args, **kwargs):
         """Kept so existing callers keep working. The logic lives in the IVR pack."""
@@ -77,7 +120,19 @@ class IcebergProductionHarness(GovernedPipeline):
 
     def process_call(self, twilio_record: Dict) -> Dict:
         """Process one call through complete pipeline"""
-        return self.process(twilio_record)
+        self._caller_drift_fed = False
+        try:
+            return self.process(twilio_record)
+        except ValueError as exc:
+            if self._caller_drift_fed:
+                raise  # the monitor already saw this call's assessment
+            # A record the parser cannot read (for example malformed
+            # ivr_events) raises here. The caller drift monitor counts it as
+            # a fault, never as a calm call; the error still propagates.
+            sid = str(twilio_record.get("sid") or "unknown") if isinstance(twilio_record, dict) else "unknown"
+            fault = CallFault(call_id=sid, reason=f"unreadable: {exc}"[:200])
+            self._observe_caller_drift(lambda: self.caller_drift.observe(fault))
+            raise
 
     def process_batch(self, twilio_records: list) -> Dict:
         """Process batch of calls through complete pipeline"""
@@ -100,6 +155,8 @@ class IcebergProductionHarness(GovernedPipeline):
         summary["calls_total"] = len(results)
         summary["calls_processed"] = len(results)
         summary["results"] = results
+        # Advisory; None when the monitor is off. See caller_drift_monitor.py.
+        summary["caller_drift"] = self.caller_drift_status()
         
         return summary
     
