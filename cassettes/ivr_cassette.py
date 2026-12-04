@@ -8,15 +8,14 @@ import copy
 
 from cassette_interface import Cassette, CassetteConfig, QualityResult
 from cassette_capabilities import (
-    CAPABILITY_RL,
     CAPABILITY_ROUTING_TOPOLOGY,
     CAPABILITY_SELF_HEALING,
     CAPABILITY_TELEPHONY_INGEST,
-    ReinforcementLearning,
     RoutingTopology,
     SelfHealing,
 )
 from episode import Episode
+from rl_capability import CAPABILITY_RL, ReinforcementLearning
 from telephony_capability import TelephonyIngest
 from typing import Any, Dict, List
 
@@ -163,7 +162,15 @@ class IvrCassette(Cassette, TelephonyIngest, RoutingTopology,
             # kernel's own IVR cassette already uses 2.0.3 for
             # different code, and a ledger that bound that one would
             # refuse this one under the same label.
-            version="2.0.4",
+            # 2.0.4 -> 2.0.5: the rl contract (CAPABILITY_RL,
+            # ReinforcementLearning) is now imported from this repo's
+            # rl_capability.py instead of the kernel's
+            # cassette_capabilities.py (ledger DR-G4-020). Same manifest
+            # name, same required method, same compute_reward. This
+            # cassette's own behavior is UNCHANGED; its file changed, so
+            # the code hash moved, and the version moves with it. 2.0.5
+            # has not been used under this label in either repo.
+            version="2.0.5",
             description="Traditional call center IVR",
             domain="ivr"
         )
