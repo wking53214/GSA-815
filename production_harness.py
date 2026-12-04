@@ -82,7 +82,11 @@ class IcebergProductionHarness(GovernedPipeline):
                     api_secret=self.config.get("twilio_api_secret", ""),
                     account_sid=self.config.get("twilio_account_sid", "")
                 )
-                print("✓ Twilio log adapter connected")
+                # The adapter only stores the credentials; fetch_recent_calls
+                # and setup_webhook raise NotImplementedError, so no call data
+                # reaches the harness from Twilio.
+                print("⚠ Twilio log adapter built but not connected: live call "
+                      "fetch is not implemented, so no Twilio call data is fed")
             except Exception as e:
                 print(f"⚠ Twilio not available: {e}")
 
