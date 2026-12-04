@@ -89,4 +89,4 @@ def test_the_ivr_cassette_loads_and_validates_against_a_kernel_without_rl():
         "assert 'rl' in cassette.CAPABILITIES\n"
         "print(cassette.get_config().version)\n"
     )
-    assert out.strip() == "2.0.5"
+    assert out.strip() == "2.0.7"
