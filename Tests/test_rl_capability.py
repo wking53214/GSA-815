@@ -1,9 +1,14 @@
 """rl_capability: GSA-815 owns the rl contract and registers it with the
 kernel's validator, so GSA-815 no longer needs the kernel to declare rl
 (ledger DR-G4-020)."""
+import importlib
+import importlib.util
+import inspect
 import os
 import subprocess
 import sys
+
+import pytest
 
 import cassette_capabilities as kernel_caps
 from cassette_schema import validate_cassette
@@ -89,4 +94,24 @@ def test_the_ivr_cassette_loads_and_validates_against_a_kernel_without_rl():
         "assert 'rl' in cassette.CAPABILITIES\n"
         "print(cassette.get_config().version)\n"
     )
-    assert out.strip() == "2.0.7"
+    assert out.strip() == "2.0.8"
+
+
+@pytest.mark.parametrize("module_name", ["rl_capability", "telephony_capability"])
+def test_editing_a_contract_module_moves_the_ivr_code_hash(module_name, monkeypatch, tmp_path):
+    """The IVR cassette's contract comes from rl_capability.py and
+    telephony_capability.py, so an edit to either must move the cassette
+    code hash that the pipeline binds and records."""
+    from governed_pipeline import _safe_code_hash
+
+    cassette = IvrCassette()
+    before = _safe_code_hash(cassette)
+    assert before == _safe_code_hash(cassette)
+
+    original = importlib.import_module(module_name)
+    edited = tmp_path / f"{module_name}.py"
+    edited.write_text(inspect.getsource(original) + "\n# an edit\n")
+    spec = importlib.util.spec_from_file_location(module_name, edited)
+    monkeypatch.setitem(sys.modules, module_name, importlib.util.module_from_spec(spec))
+
+    assert _safe_code_hash(cassette) != before
