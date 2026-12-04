@@ -50,3 +50,33 @@ def test_a_stamp_forged_without_the_key_does_not_verify():
 def test_an_empty_key_is_refused():
     with pytest.raises(ValueError):
         GsaUniversalAdapter(_Echo(), chain_key=b"")
+
+
+def test_the_key_comes_from_gsa_chain_key_on_both_sides(monkeypatch):
+    monkeypatch.delenv("FORTRESS_ENV", raising=False)
+    monkeypatch.setenv("GSA_CHAIN_KEY", "env-test-key")
+    out = _stamp()
+    assert verify_interlock("RECEIVER_RECORD", out)
+    assert verify_interlock("RECEIVER_RECORD", out, key=b"env-test-key")
+    assert not verify_interlock("RECEIVER_RECORD", out, key=b"other-key")
+
+
+def test_production_refuses_to_stamp_or_verify_unkeyed(monkeypatch):
+    monkeypatch.setenv("FORTRESS_ENV", "production")
+    monkeypatch.delenv("GSA_CHAIN_KEY", raising=False)
+    with pytest.raises(RuntimeError, match="GSA_CHAIN_KEY"):
+        GsaUniversalAdapter(_Echo())
+    with pytest.raises(RuntimeError, match="GSA_CHAIN_KEY"):
+        verify_interlock("RECEIVER_RECORD", _stamp(chain_key=b"k"))
+
+
+def test_production_accepts_a_provisioned_key(monkeypatch):
+    monkeypatch.setenv("FORTRESS_ENV", "production")
+    monkeypatch.setenv("GSA_CHAIN_KEY", "env-test-key")
+    assert verify_interlock("RECEIVER_RECORD", _stamp())
+
+
+def test_outside_production_an_unset_key_stays_unkeyed(monkeypatch):
+    monkeypatch.delenv("FORTRESS_ENV", raising=False)
+    monkeypatch.delenv("GSA_CHAIN_KEY", raising=False)
+    assert GsaUniversalAdapter(_Echo())._chain_key is None

@@ -16,6 +16,7 @@ Architecture:
      verify the inbound hash; a receiver checks a step with verify_interlock. Unkeyed, the hash is
      SHA-256 anyone can recompute, so it shows ordering, not authorship; pass chain_key to make each
      stamp an HMAC-SHA256 only key holders can produce.
+     Without chain_key the key comes from GSA_CHAIN_KEY; FORTRESS_ENV=production refuses to run unkeyed.
    - CryptographicAuditFramework: Tamper-evident logging with HMAC-SHA256
 """
 
@@ -98,9 +99,28 @@ def compute_state_signature(
     return hashlib.sha256(buffer_source.encode("utf-8")).hexdigest()
 
 
+def resolve_chain_key(key: Optional[bytes] = None) -> Optional[bytes]:
+    """The chain key: the one passed, else GSA_CHAIN_KEY. There is no default key. A production
+    profile (FORTRESS_ENV=production, the kernel's switch) refuses to run unkeyed, because anyone
+    can recompute an unkeyed stamp."""
+    if key is not None:
+        return key
+    env_key = os.getenv("GSA_CHAIN_KEY")
+    if env_key:
+        return env_key.encode("utf-8")
+    if os.getenv("FORTRESS_ENV") == "production":
+        raise RuntimeError(
+            "Security Exception: a production profile requires a GSA chain key. "
+            "Set GSA_CHAIN_KEY or pass chain_key."
+        )
+    return None
+
+
 def verify_interlock(upstream_hash: str, envelope: ContextEnvelope, key: Optional[bytes] = None) -> bool:
     """True when the envelope's gsa_interlock_hash is the stamp of this envelope over `upstream_hash`.
-    `upstream_hash` must come from the receiver's own record, not from the envelope's headers."""
+    `upstream_hash` must come from the receiver's own record, not from the envelope's headers.
+    Without `key`, the key comes from resolve_chain_key, as it does for the adapter."""
+    key = resolve_chain_key(key)
     headers = envelope.header_mapping
     provided = headers.get("gsa_interlock_hash")
     expected = compute_state_signature(upstream_hash, headers.get("gsa_loop_iteration", 0), envelope, key=key)
@@ -224,7 +244,7 @@ class GsaUniversalAdapter:
     def __init__(self, underlying_module: ComposableLegoModule, chain_key: Optional[bytes] = None) -> None:
         if chain_key is not None and not chain_key:
             raise ValueError("chain_key must be non-empty bytes, or None for an unkeyed chain")
-        self._chain_key = chain_key
+        self._chain_key = resolve_chain_key(chain_key)
         self.module = underlying_module
         self.actor_name = type(underlying_module).__name__
 
