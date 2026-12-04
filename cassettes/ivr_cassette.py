@@ -170,7 +170,14 @@ class IvrCassette(Cassette, TelephonyIngest, RoutingTopology,
             # cassette's own behavior is UNCHANGED; its file changed, so
             # the code hash moved, and the version moves with it. 2.0.5
             # has not been used under this label in either repo.
-            version="2.0.5",
+            # 2.0.5 -> 2.0.7: the vendor/sentinel_os pin moved to
+            # c9e75c3 (sentinel_os PR #165), which removes rl from the
+            # kernel's cassette_capabilities.py, a file on the shared
+            # code-hash surface. This cassette's own behavior is
+            # UNCHANGED; the code hash moved, so the version moves with
+            # it. 2.0.6 is skipped on purpose: the kernel's own IVR
+            # cassette uses 2.0.6 for different code.
+            version="2.0.7",
             description="Traditional call center IVR",
             domain="ivr"
         )
