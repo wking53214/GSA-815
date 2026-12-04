@@ -170,3 +170,8 @@ the live path and is left alone under the freeze.
 ## Telephony pieces now owned here (2026-11-13)
 
 Three telephony pieces that used to be imported from the kernel are now this repo's own files: `ivr_friction.py` (the friction rule), `telephony_capability.py` (the `telephony_ingest` contract, which registers itself with the kernel's validator on import) and `recommendation_impact.py` (queue-reordering shadow runs, with its tests). Nothing here needs them from the kernel any more. The kernel still ships its copies at the current pin, so this change works with both the old and the new kernel; a companion sentinel_os change removes them, after which the submodule pin can move forward. (2026-11-16: it has. sentinel_os PR #136 removed the kernel's copies, and the pin now sits past it.)
+
+
+## The rl contract now owned here (2026-12-04)
+
+`rl_capability.py` is this repo's own copy of the `rl` capability contract (`CAPABILITY_RL`, `ReinforcementLearning`), modelled on `telephony_capability.py`: it defines the name itself and registers the contract with the kernel's validator on import. `cassettes/ivr_cassette.py` imports it from there (version 2.0.5), so nothing here needs `rl` from the kernel any more (ledger DR-G4-020). The kernel still declares `rl` at the current pin, and registration leaves the kernel's entry in place, so this works with both the old and the new kernel. A companion sentinel_os change removes `rl` from the kernel; when the pin moves past it, the shared code hash moves, so bump the IVR cassette again (to a label neither repo has used) and regenerate `Tests/golden/process_call_golden.json`.

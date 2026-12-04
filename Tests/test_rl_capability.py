@@ -74,3 +74,19 @@ def test_the_ivr_cassette_enables_rl_and_still_validates():
     assert rl_capability.CAPABILITY_RL in cassette.CAPABILITIES
     assert callable(cassette.compute_reward)
     validate_cassette(cassette)
+
+
+def test_the_ivr_cassette_takes_the_rl_contract_from_gsa815():
+    assert isinstance(IvrCassette(), rl_capability.ReinforcementLearning)
+
+
+def test_the_ivr_cassette_loads_and_validates_against_a_kernel_without_rl():
+    out = _run_against_a_kernel_without_rl(
+        "from cassette_schema import validate_cassette\n"
+        "from cassettes.ivr_cassette import IvrCassette\n"
+        "cassette = IvrCassette()\n"
+        "validate_cassette(cassette)\n"
+        "assert 'rl' in cassette.CAPABILITIES\n"
+        "print(cassette.get_config().version)\n"
+    )
+    assert out.strip() == "2.0.5"
