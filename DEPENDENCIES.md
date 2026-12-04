@@ -40,6 +40,9 @@ commit of sentinel_os PR #96 and is on no branch (GitHub still served it by SHA)
 Moving the pin can move the IVR cassette's code hash (the kernel's `cassette_capabilities.py` and other shared
 governance modules are hashed with it), and a ledger refuses a known cassette version with a new code hash. Bump
 `cassettes/ivr_cassette.py`'s version in the same commit as the pin when that happens.
+The IVR cassette's code hash also covers this repo's `rl_capability.py` and `telephony_capability.py`,
+which its contract comes from: the cassette names them in `CODE_HASH_MODULES` and `governed_pipeline._safe_code_hash`
+folds their source into the kernel's hash (2.0.8). An edit to either needs a version bump too.
 
 This kernel enforces `authorized_by` attestation by default: a ledger refuses to start without
 `ICEBERG_LEDGER_ATTESTATION_KEY` (or `_KEY_FILE`). Production must supply one:

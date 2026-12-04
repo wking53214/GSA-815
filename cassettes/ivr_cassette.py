@@ -35,6 +35,14 @@ class IvrCassette(Cassette, TelephonyIngest, RoutingTopology,
         CAPABILITY_RL,
         CAPABILITY_SELF_HEALING,
     )
+
+    # This repo's modules that this cassette's contract comes from, outside
+    # the kernel's shared code-hash surface: rl_capability.py (CAPABILITY_RL,
+    # ReinforcementLearning) and telephony_capability.py (TelephonyIngest,
+    # which registers the telephony_ingest contract). governed_pipeline's
+    # _safe_code_hash folds their source into the cassette code hash, so an
+    # edit to either moves it.
+    CODE_HASH_MODULES = ("rl_capability", "telephony_capability")
     
     # THE declaration site. Every governance number the engine reads
     # about this domain lives in this one dict -- typed, bounded,
@@ -177,7 +185,14 @@ class IvrCassette(Cassette, TelephonyIngest, RoutingTopology,
             # UNCHANGED; the code hash moved, so the version moves with
             # it. 2.0.6 is skipped on purpose: the kernel's own IVR
             # cassette uses 2.0.6 for different code.
-            version="2.0.7",
+            # 2.0.7 -> 2.0.8: the code hash now also covers this repo's
+            # rl_capability.py and telephony_capability.py, which this
+            # cassette's contract comes from (CODE_HASH_MODULES above,
+            # folded in by governed_pipeline._safe_code_hash). This
+            # cassette's own behavior is UNCHANGED; the code hash moved,
+            # so the version moves with it. 2.0.8 has not been used
+            # under this label in either repo.
+            version="2.0.8",
             description="Traditional call center IVR",
             domain="ivr"
         )

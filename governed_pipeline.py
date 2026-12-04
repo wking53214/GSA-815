@@ -15,6 +15,9 @@ and trace attributes ("process_call", "call.sid", ...) are unchanged on
 purpose so existing dashboards keep working; renaming them is a later cleanup.
 """
 
+import hashlib
+import importlib
+import inspect
 from typing import Dict
 
 from governance.ledger_postgres import PostgreSQLLedger, GovernanceDecisionRecord
@@ -47,9 +50,27 @@ def _safe_code_hash(cassette_obj):
     rather than a wrong one). compute_cassette_code_hash is itself fail-closed
     internally (unreadable source becomes a marker string), so this is a
     belt-and-suspenders guard for anything unexpected in the object itself.
+
+    The kernel hashes the cassette's own module and its fixed list of shared
+    governance modules, and nothing else. A cassette whose contract also comes
+    from this repo's own modules names them in CODE_HASH_MODULES; their source
+    (or an unavailable-marker, fail-closed like the kernel's) is folded into
+    the kernel's hash here, in the declared order. A cassette that names none
+    keeps the kernel's hash unchanged.
     """
     try:
-        return compute_cassette_code_hash(cassette_obj)
+        code_hash = compute_cassette_code_hash(cassette_obj)
+        extra = tuple(getattr(cassette_obj, "CODE_HASH_MODULES", ()))
+        if not extra:
+            return code_hash
+        parts = [code_hash]
+        for name in extra:
+            try:
+                source = inspect.getsource(importlib.import_module(name))
+            except Exception as exc:  # noqa: BLE001 -- any failure becomes a marker
+                source = f"<<UNAVAILABLE_MODULE:{name}:{type(exc).__name__}>>"
+            parts.append(f"# module: {name}\n{source}")
+        return hashlib.sha256("\n\n".join(parts).encode("utf-8")).hexdigest()
     except Exception as exc:  # noqa: BLE001
         logger.warning(f"cassette code hash unavailable, omitting: {exc}")
         return None
