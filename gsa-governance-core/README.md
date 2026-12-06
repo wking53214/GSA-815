@@ -5,7 +5,7 @@
 
 **Version:** 5.0.0  
 **Architecture Family:** GSA / Citadel / AEGIS Unified Governance Runtime  
-**Classification:** Enterprise Deterministic Governance Control Plane
+**Classification:** Reference runtime and design demo (not a deployed enterprise control plane)
 
 ---
 
@@ -23,9 +23,9 @@ Unified Governance Operating Core that converts untrusted execution requests int
 | Zero Trust Execution | ✓ |
 | Identity Governance | ✓ |
 | Policy Enforcement | ✓ |
-| Human Approval Workflow | ✓ |
+| Human Approval Workflow (auto-approves after 10 ms) | ✓ |
 | Cryptographic Sealing | ✓ |
-| Immutable Audit Ledger | ✓ |
+| Immutable Audit Ledger (in-memory dict, not immutable) | ✓ |
 | Universal Adapter Boundary | ✓ |
 | Kernel Registry | ✓ |
 | Module Attestation | ✓ |
