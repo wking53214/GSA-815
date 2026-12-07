@@ -376,3 +376,10 @@ passes or correctly skips, with zero unexplained failures.
   transmission/differential/aggregation discussion, still the next real
   build, and now has a genuine target to plug into instead of a stub.
 
+## Dec 7, 2026: count update (docs only)
+
+Live run on GSA-815 main 445a109 (iceberg/ unchanged since 17e2d95): 109 passed,
+1 skipped. Sandbox run, Python 3.13, unpinned packages. The previous documented
+count was 108 passed, 1 skipped (2026-12-01). The added passing test has not been
+identified. No test, iceberg/ code, or lint setting changed in this entry.
+
