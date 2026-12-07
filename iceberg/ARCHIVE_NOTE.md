@@ -12,7 +12,7 @@ This folder holds the Iceberg corrected IVR model. It is the work from a long de
 
 ## Proof it runs
 
-On 2026-12-01, from this folder: 108 tests passed, 1 skipped (the skip is a GPU-only test). Python 3.13, with `pytest`, `hypothesis`, `numpy`, `torch` and `pydantic` installed. Run it with `python -m pytest Tests` from inside this folder.
+On 2026-12-01, from this folder: 108 tests passed, 1 skipped (the skip is a GPU-only test). On 2026-12-07, from this folder at GSA-815 main 445a109 (iceberg/ unchanged since 17e2d95): 109 tests passed, 1 skipped, in a sandbox run on Python 3.13 with unpinned packages. Python 3.13, with `pytest`, `hypothesis`, `numpy`, `torch` and `pydantic` installed. Run it with `python -m pytest Tests` from inside this folder.
 
 ## How it sits in GSA-815
 

@@ -1,7 +1,7 @@
 # Lint settings for the iceberg/ folder only.
 #
 # This folder is the Iceberg corrected-IVR-model work preserved as it stood
-# when its own suite passed (108 passed, 1 skipped). It was written outside
+# when its own suite passed (109 passed, 1 skipped on 2026-12-07 in a sandbox run; it was 108 on 2026-12-01). It was written outside
 # this repo and never held to this repo's lint gate. Checking it with the
 # repo's default rules found 75 style findings and no real defects: imports
 # placed after a sys.path setup line, one-line if statements, unused imports

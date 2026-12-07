@@ -1,5 +1,5 @@
 # Iceberg -- exact runtime dependencies for the current, verified test suite
-# (86 passed, 1 skipped -- see CHANGES.md and SCORECARD.md).
+# (109 passed, 1 skipped on 2026-12-07, sandbox, Python 3.13 -- see CHANGES.md and SCORECARD.md).
 #
 # Fixed 2026-07-02: this file previously listed dependencies from the original
 # broken scaffold (fastapi, uvicorn, jinja2, orjson, torchvision, requests) --
