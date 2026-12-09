@@ -57,7 +57,7 @@ Kernel modules **deliberately not copied** (see `DEPENDENCIES.md`): `episode`, `
 | Gap | Detail |
 |---|---|
 | Collector crash | `pytest` from repo root hits `gsa-governance-core/test_harness.py` `SystemExit`. **CI runs `pytest Tests/`.** So should you. |
-| Missing submodule | Without vendor: 29 of the 32 test files do not collect (EXECUTED 2026-11-18; this row said 17). |
+| Missing submodule | Without vendor: 33 of the 37 test files do not collect (EXECUTED 2026-12-09 at `9d47955`; this row said 29 of 32 on 2026-11-18, and 17 before that). |
 | Infra | Needs local Postgres (`iceberg/iceberg` superuser) and Redis as the kernel does. Anthropic for live decider tests (failing-key tests exist). |
 | `CNS` visibility | `cns @ git+https://github.com/wking53214/CNS.git@v4.4.0` (it was `v4.1.0` until 2026-11-30). CNS is public. It was installed from the `v4.1.0` pin on 2026-11-18 in a session with no access to the library's private repositories (EXECUTED), and this repository's CI dropped its read token on 2026-11-17 because every repository it reads is public. This row used to say CNS is private; that is no longer true. |
 | `httpx<0.28` | anthropic 0.116.0 breaks on `proxies` with httpx≥0.28. |
@@ -66,7 +66,7 @@ Kernel modules **deliberately not copied** (see `DEPENDENCIES.md`): `episode`, `
 | `gsa-governance-core/` | Not on the live path. Classes overlapping `cns.governance`. Left frozen. |
 | Commercial | Red team: sells only with sentinel_os; ledger stage "least evidenced". |
 
-`pip install -r requirements.txt` only works from **repo root** (it `-r vendor/sentinel_os/sentinel_os/requirements.txt`). EXECUTED 2026-11-18 at `9e65a09` (`main`), Python 3.13: a fresh copy with the submodule at its pinned commit `cf4bbc1`, `pip install -r requirements.txt`, a local Postgres 16 with the `iceberg` superuser, the `redis-server` binary on the path, run as root as CI does. `pytest Tests/`: 333 passed, 0 failed, 0 skipped. With no Postgres server: 312 passed, 21 errors, all `connection refused` in `test_ivr_events_real_ledger.py`, `test_production_harness_breakers.py` and `test_toy_pack_end_to_end.py`. `ruff check . --exclude vendor`: clean.
+`pip install -r requirements.txt` only works from **repo root** (it `-r vendor/sentinel_os/sentinel_os/requirements.txt`). EXECUTED 2026-11-18 at `9e65a09` (`main`), Python 3.13: a fresh copy with the submodule at its pinned commit `cf4bbc1`, `pip install -r requirements.txt`, a local Postgres 16 with the `iceberg` superuser, the `redis-server` binary on the path, run as root as CI does. `pytest Tests/`: 333 passed, 0 failed, 0 skipped. Re-run 2026-12-09 at `9d47955` with no Postgres server (403 collected): 382 passed, 3 skipped, 18 errors, all `connection refused` in `test_ivr_events_real_ledger.py`, `test_production_harness_breakers.py` and `test_toy_pack_end_to_end.py`. `ruff check . --exclude vendor`: clean.
 
 Three tests in `test_production_harness_breakers.py` build a real Anthropic client with an invalid key and call the real API address. They now run only when `GSA_REAL_CONNECTION_TESTS=1` is set; otherwise they are skipped, so an ordinary run never leaves the machine. The counts above were taken before this change, when those three always ran: with the switch off, expect 3 fewer passes and 3 skips. This change was not run here (no Postgres or submodule in the working copy); only the file's syntax was checked. In the earlier isolated run (loopback only) the three still passed, which shows they pass on any connection failure, not only on a rejected key.
 
