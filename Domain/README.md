@@ -3,7 +3,8 @@
 Canonical state-representation types for the standalone simulator
 (`iceberg_complete_simulator.py`) and its supporting RL/routing engines
 (`Engines/`, `Model/`, `Sim/`). Not used by the production governance path
-(`production_harness.py`, `sentinel_worker.py`, `api_server*.py`) --
+(`production_harness.py`, `api_server*.py`, and the kernel's `sentinel_worker.py`, which is in
+`vendor/sentinel_os`, not in this repository) --
 that path has its own request/decision types and doesn't import from here.
 
 ## Files

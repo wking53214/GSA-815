@@ -2,15 +2,39 @@
 
 IVR / "Iceberg" **domain execution and learning** application that consumes the [`sentinel_os`](https://github.com/wking53214/sentinel_os) kernel. Not a standalone product. Not imported by [`observe-perceive`](https://github.com/wking53214/observe-perceive): in chain diagrams "GSA-815" means **a caller-supplied callable**.
 
+**Contents:** [Role within the stack](#role-within-tack) | [Quickstart](#quickstart) | [1. Pipeline position](#1-pipeline-position--role) | [2. Scope](#2-full-system-scope--architectural-depth) | [3. Non-goals](#3-what-it-does-not-do--non-goals) | [4. Status and gaps](#4-brutally-honest-current-status--gaps) | [5. Invariants](#5-core-invariants--guarantees) | [6. Inputs and outputs](#6-inputs-outputs--type-contracts) | [7. Topology](#7-stack-integration-topology) | [HTTP endpoints and environment variables](#http-endpoints-and-environment-variables) | [Where the other READMEs are](#where-the-other-readmes-are)
+
 ## Role Within ≡TACK
 
 - **What it is.** The IVR (Iceberg) domain application extracted out of sentinel_os: telephony ingestion, simulation, a production harness and a governance decider that subclasses the kernel's. It does not run alone.
-- **Nothing actuates.** "Execution" here means running one call record through the pipeline: the IVR pack scores it, the kernel judges it, the model is asked to sign off when the pack says a sign-off is needed, a row is written to the kernel's ledger, and a result is returned to the caller. No code in this repository routes, transfers, holds or changes a call or a queue. The Twilio stream adapter is a stub that returns an empty list, and the only outbound request in non-test code is the one to the Anthropic API (INSPECTED 2026-11-18). "Learning" is two separate things: a per-intent tally the pipeline writes after each call, which no decision reads; and a small reinforcement-learning trainer used only by the standalone simulator and its tests.
+- **Nothing actuates.** "Execution" here means running one call record through the pipeline: the IVR pack scores it, the kernel judges it, the model is asked to sign off when the pack says a sign-off is needed, a row is written to the kernel's ledger when the call is governed, and a result is returned to the caller. A call below the governance trigger is not governed and leaves no ledger row. No code in this repository routes, transfers, holds or changes a call or a queue. The Twilio stream adapter is a stub that returns an empty list, and the only outbound request in non-test code is the one to the Anthropic API (INSPECTED 2026-11-18). "Learning" is two separate things: a per-intent tally the pipeline writes after each call, which no decision reads; and a small reinforcement-learning trainer used only by the standalone simulator and its tests.
 - **Authority matrix.** Evaluation and domain execution only, under sentinel_os's custody. It does not own the ledger, define the kernel's policy, issue authorization, or authenticate callers beyond what the kernel provides. The Anthropic model is a component inside processing, not the governing authority.
 - **Does not own.** The kernel modules listed in `DEPENDENCIES.md` (episode, ledger, cassette loader and others), conservation, or the governed action gate (observe-perceive).
-- **Depends on.** The `vendor/sentinel_os` submodule, CNS (git pin), Postgres and Redis for the kernel, and Anthropic for live decider tests.
+- **Depends on.** The `vendor/sentinel_os` submodule, CNS (git pin), Postgres and Redis for the kernel (this repo's own per-intent tally in `queue_staffing_bayes_integration.py` also opens Redis), and Anthropic for live decider tests.
 - **Depended on by.** Not imported by observe-perceive (stated in section 1).
 - **Fail behavior.** Fail-closed governor tests exist. With `require_cassette_binding=True`, the harness raises when the ledger is unavailable instead of continuing (seen in an earlier run as a Postgres connection error). EXECUTED 2026-11-18 on `main`: the harness refuses to start with no `POSTGRES_PASSWORD`, and with a password but no `ICEBERG_LEDGER_RUNTIME_USER` the ledger refuses and the harness raises. `api_server_resilient.py` is now as strict (2026-11-19): it refuses to start with no `ICEBERG_API_KEYS` (the made-up development key is never used) and refuses to serve plain HTTP when no certificate files are found. One explicit switch, `ICEBERG_ALLOW_INSECURE_DEV=1`, allows both for local development only. `/health` needs no key. Neither entry point starts from a bare `python production_harness.py`: the kernel folder `vendor/sentinel_os/sentinel_os` has to be on `PYTHONPATH` (the tests get it from `conftest.py`). A public clone needs the setup in section 4 before it runs.
+
+## Quickstart
+
+Checked 2026-12-09 at `c8efbc5`, Python 3.13, with no Postgres server running.
+
+    git clone --recurse-submodules https://github.com/wking53214/GSA-815.git
+    cd GSA-815
+    python3 -m venv .venv
+    .venv/bin/pip install -r requirements.txt pytest    # from the repo root: it includes the kernel's requirements
+    .venv/bin/python -m pytest Tests/ -q                 # not plain `pytest`: see section 4
+
+If the clone has no submodule folder, run `git submodule update --init` first. The tests need a local Postgres reachable as `iceberg`/`iceberg` (superuser) and the `redis-server` binary; see section 4. Without Postgres the run gave 382 passed, 3 skipped and 18 errors, all `connection refused`, which is the same as the re-run recorded in section 4.
+
+Neither entry point starts without its secrets, and a bare run shows it. The kernel folder has to be on the path:
+
+    PYTHONPATH=vendor/sentinel_os/sentinel_os .venv/bin/python production_harness.py
+    # RuntimeError: POSTGRES_PASSWORD is not set
+
+    PYTHONPATH=vendor/sentinel_os/sentinel_os POSTGRES_PASSWORD=x .venv/bin/python api_server_resilient.py
+    # refusing to start: No TLS certificate and key were found, and this server will not serve plain HTTP. ...
+
+A working sample call needs the Postgres ledger, so no standalone example is given here. The nearest runnable example is `Tests/test_toy_pack_end_to_end.py`, which sends expense records through the same pipeline with a stand-in domain pack (it needs Postgres too).
 
 ## 1. Pipeline Position & Role
 
@@ -34,7 +58,8 @@ GSA-815 was extracted *out of* sentinel_os so the kernel could stay domain-blind
 - **Sim / RL:** `Sim/Simulator.py`, `Engines/simple_rl_trainer.py`, `iceberg_complete_simulator.py`.
 - **Observe/ingest:** `twilio_log_ingestion.py`, `observe_perceive_core.py` (engines stay here; percept types from `cns.perception`).
 - **Caller drift:** `caller_drift_monitor.py` scores windows of assessed calls against a learned baseline (added 2026-12-02). It runs on the live call path (`process_call`): each assessment feeds an in-memory baseline, then consecutive intervals are scored. Output is advisory only, in the `process_batch` summary (`caller_drift`) and the `iceberg_caller_drift_*` Prometheus gauges; no routing or governance decision reads it and nothing goes to the ledger. Settings come from harness config (`caller_drift_enabled`, `caller_drift_baseline_calls` default 500, `caller_drift_interval_calls` default 200, `caller_drift_thresholds`), not the cassette. Each process, recreated harness, cassette swap and API worker learns its own baseline. Unusable settings (an unknown threshold name, a window below 1) turn the monitor off with a logged, counted error (`iceberg_caller_drift_errors_total`); the harness still starts. The monitor is not thread-safe: under a threaded server its counts can be off, though no call result can change.
-- **Cassettes:** `cassettes/ivr_cassette.py`, `GSA_Universal_Interlock_Wrapper_v1.py`.
+- **Cassettes:** `cassettes/ivr_cassette.py`, `GSA_Universal_Interlock_Wrapper_v1.py` (the wrapper is not on the live path, see below).
+- **`iceberg/`:** a separate subtree (70 tracked files) with its own README, tests and `requirements.txt` (it lists `torch`). It is outside this repo's CI, which runs only `Tests/`. Its README's "86 passed, 1 skipped" is older than `iceberg/SCORECARD.md`, which records 109 passed, 1 skipped on 2026-12-07; neither figure was re-run for this README. That README says its `Main.py` is broken.
 - **Governance consumer:** `claude_governance_api.py`, `gsa-governance-core/` (not on the live path; freeze-era leftover).
 - **Ops:** `metrics_prometheus.py`, `grafana_dashboard.py`, `telemetry_pipeline.py`, `k8s/*`, `docker-compose-prod.yml`.
 
@@ -57,8 +82,8 @@ Kernel modules **deliberately not copied** (see `DEPENDENCIES.md`): `episode`, `
 | Gap | Detail |
 |---|---|
 | Collector crash | `pytest` from repo root hits `gsa-governance-core/test_harness.py` `SystemExit`. **CI runs `pytest Tests/`.** So should you. |
-| Missing submodule | Without vendor: 29 of the 32 test files do not collect (EXECUTED 2026-11-18; this row said 17). |
-| Infra | Needs local Postgres (`iceberg/iceberg` superuser) and Redis as the kernel does. Anthropic for live decider tests (failing-key tests exist). |
+| Missing submodule | Without vendor: 33 of the 37 test files do not collect (EXECUTED 2026-12-09 at `9d47955`; this row said 29 of 32 on 2026-11-18, and 17 before that). |
+| Infra | Needs local Postgres (`iceberg/iceberg` superuser) and Redis as the kernel does, and Redis for this repo's own tally. Anthropic for live decider tests (failing-key tests exist). |
 | `CNS` visibility | `cns @ git+https://github.com/wking53214/CNS.git@v4.4.0` (it was `v4.1.0` until 2026-11-30). CNS is public. It was installed from the `v4.1.0` pin on 2026-11-18 in a session with no access to the library's private repositories (EXECUTED), and this repository's CI dropped its read token on 2026-11-17 because every repository it reads is public. This row used to say CNS is private; that is no longer true. |
 | `httpx<0.28` | anthropic 0.116.0 breaks on `proxies` with httpx≥0.28. |
 | Removed `governance/perceive_gate.py` | Was an orphaned, already-broken stub; deleted (see `docs/CHANGELOG.md`, `PROVENANCE.md`). Nothing to fix. |
@@ -66,7 +91,7 @@ Kernel modules **deliberately not copied** (see `DEPENDENCIES.md`): `episode`, `
 | `gsa-governance-core/` | Not on the live path. Classes overlapping `cns.governance`. Left frozen. |
 | Commercial | Red team: sells only with sentinel_os; ledger stage "least evidenced". |
 
-`pip install -r requirements.txt` only works from **repo root** (it `-r vendor/sentinel_os/sentinel_os/requirements.txt`). EXECUTED 2026-11-18 at `9e65a09` (`main`), Python 3.13: a fresh copy with the submodule at its pinned commit `cf4bbc1`, `pip install -r requirements.txt`, a local Postgres 16 with the `iceberg` superuser, the `redis-server` binary on the path, run as root as CI does. `pytest Tests/`: 333 passed, 0 failed, 0 skipped. With no Postgres server: 312 passed, 21 errors, all `connection refused` in `test_ivr_events_real_ledger.py`, `test_production_harness_breakers.py` and `test_toy_pack_end_to_end.py`. `ruff check . --exclude vendor`: clean.
+`pip install -r requirements.txt` only works from **repo root** (it `-r vendor/sentinel_os/sentinel_os/requirements.txt`). EXECUTED 2026-11-18 at `9e65a09` (`main`), Python 3.13: a fresh copy with the submodule at its pinned commit `cf4bbc1`, `pip install -r requirements.txt`, a local Postgres 16 with the `iceberg` superuser, the `redis-server` binary on the path, run as root as CI does. `pytest Tests/`: 333 passed, 0 failed, 0 skipped. Re-run 2026-12-09 at `9d47955` with no Postgres server (403 collected): 382 passed, 3 skipped, 18 errors, all `connection refused` in `test_ivr_events_real_ledger.py`, `test_production_harness_breakers.py` and `test_toy_pack_end_to_end.py`. `ruff check . --exclude vendor`: clean.
 
 Three tests in `test_production_harness_breakers.py` build a real Anthropic client with an invalid key and call the real API address. They now run only when `GSA_REAL_CONNECTION_TESTS=1` is set; otherwise they are skipped, so an ordinary run never leaves the machine. The counts above were taken before this change, when those three always ran: with the switch off, expect 3 fewer passes and 3 skips. This change was not run here (no Postgres or submodule in the working copy); only the file's syntax was checked. In the earlier isolated run (loopback only) the three still passed, which shows they pass on any connection failure, not only on a rejected key.
 
@@ -96,5 +121,45 @@ GSA-815 production_harness
     ✗ observe-perceive does not import this repo
 ICEBERG / ICEBURG = lineage predecessors, not runtime deps
 ```
+
+## HTTP endpoints and environment variables
+
+`api_server_resilient.py` (FastAPI) serves these routes (INSPECTED 2026-12-09). Every route except `/health` needs an API key, sent as the `X-API-Key` header.
+
+| Route | Method | What it does |
+|---|---|---|
+| `/health` | GET | Health of the harness. No key needed. |
+| `/metrics`, `/status`, `/alerts`, `/dashboard` | GET | Prometheus metrics text, health and status, Prometheus alert rules, Grafana dashboard JSON. |
+| `/process` | POST | Runs one call record through the pipeline. The body is a JSON object; the reply carries `success` (false when the governance gate blocked the call; the HTTP status stays 200) and `result`. |
+| `/batch` | POST | Runs a batch of call records. |
+| `/ledger` | GET | The latest ledger entries (at most 10). |
+| `/verify` | GET | Verifies the ledger. |
+
+The server binds all interfaces (`0.0.0.0`), on `PORT` (default 9090).
+
+| Variable | Read by | Meaning |
+|---|---|---|
+| `POSTGRES_PASSWORD` | harness and server | Required. No default. |
+| `POSTGRES_HOST`, `POSTGRES_PORT`, `POSTGRES_DB`, `POSTGRES_USER` | harness and server | Defaults `localhost`, `5432`, `iceberg`, `iceberg`. |
+| `CLAUDE_API_KEY` | harness and server | Optional. Passed to the harness config for the Anthropic model sign-off. |
+| `TWILIO_ACCOUNT_SID`, `TWILIO_API_KEY`, `TWILIO_API_SECRET` | harness and server | Optional. |
+| `ICEBERG_API_KEYS` | server | Comma-separated `key:name` pairs. Required unless the dev switch is on. |
+| `ICEBERG_ALLOW_INSECURE_DEV` | server | `1`, `true` or `yes` allows a made-up key and plain HTTP, for local development only. |
+| `PORT`, `CERT_FILE`, `KEY_FILE` | server | Port (default 9090) and TLS files (defaults `./certs/cert.pem`, `./certs/key.pem`). |
+| `BAYES_REDIS_URL`, `SENTINEL_REDIS_URL` | per-intent tally | Redis address; falls back to `redis://localhost:6379/0`. |
+| `ICEBERG_LEDGER_RUNTIME_USER`, `ICEBERG_LEDGER_ATTESTATION_KEY` (or `_KEY_FILE`) | kernel ledger | Required by the kernel's ledger; the tests fill in defaults in `conftest.py`. See `DEPENDENCIES.md`. |
+| `GSA_REAL_CONNECTION_TESTS` | tests only | `1` runs the three tests that call the real Anthropic address. |
+
+## Where the other READMEs are
+
+| Folder | What it is | On the live path? |
+|---|---|---|
+| [`Domain/`](Domain/README.md) | State types for the standalone simulator. | No |
+| [`Engines/`](Engines/README.md) | The reinforcement-learning trainer used by the simulator. | No |
+| [`Model/`](Model/README.md) | Routing graph for the simulator. | No |
+| [`Sim/`](Sim/README.md) | The simulator's step and batch loop. | No |
+| [`gsa-governance-core/`](gsa-governance-core/README.md) | Frozen governance demo; nothing imports it. | No |
+| [`iceberg/`](iceberg/README.md) | A separate subtree with its own tests; outside this repo's CI. | No |
+| [`DEPENDENCIES.md`](DEPENDENCIES.md) | Which kernel modules are not copied, the submodule pin history and run steps. | |
 
 Apache-2.0.

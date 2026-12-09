@@ -1,5 +1,7 @@
 # Iceberg -- Tier 0-1 Verified Build
 
+This folder is a separate subtree of [GSA-815](../README.md) (see its section 2). The root repository's CI runs only its own `Tests/` folder, not this one, so the test figure below is not checked by that CI.
+
 Fixed 2026-07-02: this file previously described features that were never
 built (a "Governance envelope," "Dashboard server," "Unified client + CLI")
 as if they were working parts of the system. They weren't, and as of this
