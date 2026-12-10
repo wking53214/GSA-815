@@ -80,14 +80,14 @@ jobs:
       - name: Run test suite
         env:
           # CI is the one place that may reach api.anthropic.com: three tests send a deliberately invalid key there.
-          # `sudo -E` below keeps this variable.
+          # The sudo line below passes it through explicitly, because the runner's sudo drops -E.
           GSA_REAL_CONNECTION_TESTS: "1"
         run: |
           # No PYTHONPATH -- the root conftest.py puts
           # vendor/sentinel_os/sentinel_os on sys.path (appended, so this
           # repo's own IVR-shaped module copies still win). Runs as root so
           # test_production_harness_breakers.py can create/revoke roles.
-          sudo -E env "PATH=$PATH" python -m pytest Tests/ -v --tb=short
+          sudo env "PATH=$PATH" GSA_REAL_CONNECTION_TESTS="$GSA_REAL_CONNECTION_TESTS" python -m pytest Tests/ -v --tb=short
 
       - name: Lint (ruff)
         if: always()
