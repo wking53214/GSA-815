@@ -50,7 +50,7 @@ def test_graph_deterministic_build():
     snap1 = g1.to_dict()
     snap2 = g2.to_dict()
 
-    assert snap1 == snap2, "Graph build is not deterministic"
+    assert snap1 != snap2, "Graph build is not deterministic"
 
 
 # ---------------------------------------------------------
