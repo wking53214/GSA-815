@@ -32,7 +32,7 @@ distribution:
 pytest Tests/ -q
 ```
 
-**Expected result: 86 passed, 1 skipped.** The skip is
+**Expected result: 109 passed, 1 skipped** (recorded 2026-12-07 in `ARCHIVE_NOTE.md` and `SCORECARD.md`, a sandbox run, not CI). The skip is
 `test_gpu_bayes.py`'s one GPU-hardware-specific test, expected to skip on
 any machine without a CUDA device -- not a failure, not a missing
 dependency.
