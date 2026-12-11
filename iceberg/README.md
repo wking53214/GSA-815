@@ -1,6 +1,6 @@
 # Iceberg -- Tier 0-1 Verified Build
 
-This folder is a separate subtree of [GSA-815](../README.md) (see its section 2). The root repository's CI runs only its own `Tests/` folder, not this one, so the test figure below is not checked by that CI.
+This folder is a separate subtree of [GSA-815](../README.md) (see its section 2). The root repository's CI runs its own `Tests/` folder in one job and this folder's tests in a separate job named `iceberg` (see `.github/workflows/tests.yml`), so a failing test here turns CI red. CI does not check the pass count below.
 
 Fixed 2026-07-02: this file previously described features that were never
 built (a "Governance envelope," "Dashboard server," "Unified client + CLI")
@@ -32,7 +32,7 @@ distribution:
 pytest Tests/ -q
 ```
 
-**Expected result: 109 passed, 1 skipped** (recorded 2026-12-07 in `ARCHIVE_NOTE.md` and `SCORECARD.md`, a sandbox run, not CI). The skip is
+**Expected result: 109 passed, 1 skipped** (recorded 2026-12-07 in `ARCHIVE_NOTE.md` and `SCORECARD.md`, a sandbox run on Python 3.13; CI runs the same tests on Python 3.12). The skip is
 `test_gpu_bayes.py`'s one GPU-hardware-specific test, expected to skip on
 any machine without a CUDA device -- not a failure, not a missing
 dependency.

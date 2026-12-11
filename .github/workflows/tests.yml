@@ -96,3 +96,32 @@ jobs:
           # (the kernel submodule) is excluded -- it has its own gate in its
           # own repo and is pinned to a SHA here.
           ruff check . --exclude vendor
+
+  iceberg:
+    # Runs the iceberg/ tests as their own job so the root job above keeps
+    # proving exactly what it proved before. iceberg/ imports nothing from the
+    # rest of this repo, so it needs no submodule, Postgres or Redis; it installs
+    # only its own requirements. Run from inside iceberg/ on purpose: that is the
+    # documented command (iceberg/ARCHIVE_NOTE.md) and it keeps the repo-root
+    # conftest.py out of this run. A failing test here turns the job red. The
+    # pass count is not asserted, so adding or removing a test does not break it.
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install iceberg dependencies
+        # torch is the large one; a plain install pulls the GPU build.
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r iceberg/requirements.txt
+
+      - name: Run iceberg tests
+        working-directory: iceberg
+        run: python -m pytest Tests -v --tb=short

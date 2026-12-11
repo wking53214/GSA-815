@@ -17,7 +17,7 @@ On 2026-12-01, from this folder: 108 tests passed, 1 skipped (the skip is a GPU-
 ## How it sits in GSA-815
 
 - **Separate on purpose.** Nothing in GSA-815 imports this folder, and this folder imports nothing from GSA-815. GSA-815 also has its own `Model/`, `Sim/` and `Latent/` folders. Those are older and are not replaced by this PR.
-- **Not in CI's test run.** GSA-815's CI runs only `Tests/`, so this folder's tests are not run there.
+- **In CI's test run, as its own job.** GSA-815's CI runs this folder's tests in a separate job named `iceberg` (in `.github/workflows/tests.yml`): Python 3.12, `pip install -r requirements.txt` from this folder, then `python -m pytest Tests` from inside it. It starts no Postgres or Redis. The job fails if any test fails. It does not check the pass count.
 - **Lint.** CI's lint check does cover this folder. `ruff.toml` here switches off nine style rules that the preserved code breaks. Its comment says why.
 
 ## Known gaps carried over
