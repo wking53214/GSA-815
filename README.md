@@ -101,7 +101,7 @@ Earlier figures, for the record: "121 to 127 tests" (reported, undated), and 307
 
 - Domain execution is a consumer of kernel custody, not a second kernel.
 - Fail-closed governor tests exist (`test_governor_failclosed.py`).
-- Production harness breakers: real Anthropic bad-key failure, real Postgres restricted-role INSERT denial (environment-gated). The Anthropic tests are skipped in CI and pass on any connection failure, so they do not show that a bad key was rejected (section 4).
+- Production harness breakers: real Anthropic bad-key failure, real Postgres restricted-role INSERT denial (environment-gated). The Anthropic tests have run in CI since PR #71 (CI skipped them before it), but they pass on any connection failure, so they do not show that a bad key was rejected (section 4).
 - Canonical fields for hashing live in the kernel; this repo must not fork them.
 
 No guarantee the public GitHub clone is runnable without setup: it needs the submodule, a local Postgres with an `iceberg` superuser, and the `redis-server` binary (section 4). CNS is public, so it is no longer an obstacle (this line used to say "private CNS").
