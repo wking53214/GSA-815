@@ -146,3 +146,70 @@ def test_cassette():
     """
     from cassettes.ivr_cassette import IvrCassette
     return IvrCassette()
+
+
+# ---------------------------------------------------------------------------
+# No skipped tests. Enforced, not asked for. Modelled on CNS's conftest.py.
+#
+# A skipped test reports success and verifies nothing, and it stops failing
+# when the thing it skipped for goes away. This repo already had a gate that
+# went quiet that way (the real-connection tests that skipped under CI until
+# GSA_REAL_CONNECTION_TESTS reached pytest). So any test that declines to run
+# fails the session: pytest.skip(), @pytest.mark.skip, @pytest.mark.skipif,
+# pytest.importorskip, and XPASS (a marker that outlived its premise). XFAIL is
+# listed but not fatal: it ran, and it failed as declared.
+#
+# There is no allowlist. If a test cannot run here, assert the absence it is
+# waiting on, or give it a capability check that fails loudly. Tests/
+# test_skip_guard.py proves this guard turns a skip into a failing run.
+# ---------------------------------------------------------------------------
+
+_DECLINED = []
+_XFAILED = []
+
+
+def pytest_runtest_logreport(report):
+    """Record anything that declined to run, or that passed while marked to fail."""
+    if report.skipped:
+        if hasattr(report, "wasxfail"):
+            _XFAILED.append((report.nodeid, str(report.wasxfail or "")))
+            return
+        # report.longrepr is (path, lineno, "Skipped: reason") for a skip.
+        if isinstance(report.longrepr, tuple) and len(report.longrepr) == 3:
+            reason = str(report.longrepr[2])
+        else:
+            reason = str(report.longrepr or "")
+        _DECLINED.append(("SKIP", report.nodeid, reason))
+    elif report.when == "call" and report.passed and hasattr(report, "wasxfail"):
+        _DECLINED.append((
+            "XPASS", report.nodeid,
+            "marked expected-to-fail but passed: the marker outlived its premise",
+        ))
+
+
+def pytest_terminal_summary(terminalreporter, exitstatus, config):
+    w = terminalreporter
+    if _XFAILED:
+        w.section("known failures carried by this suite (not fatal)", sep="-",
+                  yellow=True)
+        for nodeid, reason in _XFAILED:
+            w.line(f"  XFAIL  {nodeid}")
+            if reason:
+                w.line(f"         {reason.strip()[:200]}")
+    if not _DECLINED:
+        return
+    w.section("tests that declined to run", sep="=", red=True, bold=True)
+    for kind, nodeid, reason in _DECLINED:
+        w.line(f"  {kind}  {nodeid}")
+        if reason:
+            w.line(f"        {reason.strip()[:220]}")
+    w.line("")
+    w.line("A skipped test reports success and verifies nothing, and stops")
+    w.line("failing when the thing it skipped for goes away. Assert the gap")
+    w.line("instead: an assertion fails the day the gap closes.")
+
+
+def pytest_sessionfinish(session, exitstatus):
+    """Fail the run. Without this the suite reports green and CI believes it."""
+    if _DECLINED and exitstatus == 0:
+        session.exitstatus = 1
