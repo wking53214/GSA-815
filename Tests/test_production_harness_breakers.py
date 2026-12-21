@@ -87,6 +87,12 @@ def test_real_bad_api_key_produces_a_real_transport_failure(harness_with_bad_cla
         "-- if this fires, the live API's error shape changed and the "
         "breaker's is_failure predicate needs updating"
     )
+    # A refused port or an unreachable host also gives a transport_error, so the prefix alone does not
+    # prove the API was reached. Require the provider's own rejection of the key: HTTP 401, authentication_error.
+    assert "Error code: 401" in decision["reasoning"] and "authentication_error" in decision["reasoning"], (
+        f"expected the API to reject the key with a 401 authentication_error, got: {decision['reasoning']!r} "
+        "-- the API was not reached, or it did not reject the key"
+    )
 
 
 @real_connection
@@ -102,6 +108,14 @@ def test_claude_breaker_trips_after_real_repeated_auth_failures(harness_with_bad
     assert h.claude_breaker.state is CircuitState.OPEN, (
         f"expected OPEN after 5 real auth failures, got "
         f"{h.claude_breaker.state}; snapshot={h.claude_breaker.snapshot()}"
+    )
+    # The breaker trips on any transport_error, a network failure included. Require that the five
+    # failures it counted were the API's own rejection of the key (HTTP 401, authentication_error).
+    auth_rejections = [d for d in h.ledger.get_decisions()
+                       if "Error code: 401" in str(d["reasoning"]) and "authentication_error" in str(d["reasoning"])]
+    assert len(auth_rejections) == 5, (
+        f"expected 5 recorded 401 authentication_error rejections, got {len(auth_rejections)}: "
+        f"{[d['reasoning'] for d in h.ledger.get_decisions()]!r}"
     )
 
     # While open, the wrapped call must not even reach the network --
@@ -121,6 +135,14 @@ def test_claude_breaker_open_does_not_affect_ledger_breaker(harness_with_bad_cla
     for i in range(6):
         h.process_call(governed_record(f"CBI{i}"))
     assert h.claude_breaker.state is CircuitState.OPEN
+    # Same check as above: the breaker must have opened on the API's own 401 authentication_error,
+    # not on a network failure.
+    auth_rejections = [d for d in h.ledger.get_decisions()
+                       if "Error code: 401" in str(d["reasoning"]) and "authentication_error" in str(d["reasoning"])]
+    assert len(auth_rejections) == 5, (
+        f"expected 5 recorded 401 authentication_error rejections, got {len(auth_rejections)}: "
+        f"{[d['reasoning'] for d in h.ledger.get_decisions()]!r}"
+    )
     assert h.ledger_breaker.state is CircuitState.CLOSED, (
         "ledger breaker must be unaffected by claude breaker tripping"
     )
