@@ -70,3 +70,29 @@ for _name, _mod in _aliases.items():
 
 # bayes_gpu deliberately NOT aliased -- separate, narrower issue (parameter
 # name mismatch: `likelihood` vs `likelihoods`), not the architecture fork.
+
+
+# No skipped tests: the same rule as Tests/conftest.py at the repository root, which this job does not load. A skipped
+# test reports success and verifies nothing, so one skip (or a test marked to fail that passed) fails the run.
+_DECLINED = []
+
+
+def pytest_runtest_logreport(report):
+    xfail = hasattr(report, "wasxfail")
+    if report.skipped and not xfail:
+        _DECLINED.append(("SKIP", report.nodeid, str(report.longrepr)))
+    elif report.when == "call" and report.passed and xfail:
+        _DECLINED.append(("XPASS", report.nodeid, "marked expected-to-fail but passed"))
+
+
+def pytest_terminal_summary(terminalreporter):
+    if _DECLINED:
+        terminalreporter.section("tests that declined to run", sep="=", red=True, bold=True)
+        for kind, nodeid, reason in _DECLINED:
+            terminalreporter.line(f"  {kind}  {nodeid}  {reason.strip()[:220]}")
+        terminalreporter.line("Assert the gap instead of skipping: an assertion fails the day the gap closes.")
+
+
+def pytest_sessionfinish(session, exitstatus):
+    if _DECLINED and exitstatus == 0:
+        session.exitstatus = 1

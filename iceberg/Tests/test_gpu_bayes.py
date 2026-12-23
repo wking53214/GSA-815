@@ -64,18 +64,21 @@ def test_sequential_update_stability(engine, base_data):
     
     assert abs(sum(out.values()) - 1.0) < 1e-6, "Distribution invalidated after sequence."
 
-def test_cpu_gpu_alignment():
-    """Mandate: CPU and GPU backends must produce bit-identical results."""
+def test_cpu_gpu_alignment(base_data):
+    """Mandate: CPU and GPU backends must agree. Without a GPU this holds the engine's stated fallback to the CPU."""
     # This specifically checks for cross-architecture drift
     cpu_engine = BayesianIntentEngineGPU(device="cpu", deterministic=True)
     gpu_engine = BayesianIntentEngineGPU(device="cuda", deterministic=True)
     
-    # Note: Requires CUDA available to test properly; skip if missing
-    if not torch.cuda.is_available():
-        pytest.skip("CUDA unavailable, skipping cross-device alignment.")
-        
-    # Logic to compare outputs...
-    pass 
+    # The comparison across devices needs a GPU, and CI has none. That gap is asserted, not skipped: without one,
+    # asking for "cuda" must fall back to the CPU, so what is compared below is the same device twice.
+    expected = "cuda" if torch.cuda.is_available() else "cpu"
+    assert cpu_engine.device.type == "cpu"
+    assert gpu_engine.device.type == expected
+
+    on_cpu = cpu_engine.observe_single(**base_data)
+    on_gpu = gpu_engine.observe_single(**base_data)
+    assert on_gpu == pytest.approx(on_cpu, abs=1e-6)
 
 def test_structural_hash_sensitivity(engine, base_data):
     """Mandate: Hash must evolve if and only if state changes."""
