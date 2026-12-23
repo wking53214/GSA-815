@@ -84,10 +84,10 @@ Kernel modules **deliberately not copied** (see `DEPENDENCIES.md`): `episode`, `
 | Collector crash | `pytest` from repo root hits `gsa-governance-core/test_harness.py` `SystemExit`. **CI runs `pytest Tests/`.** So should you. |
 | Missing submodule | Without vendor: 33 of the 37 test files do not collect (EXECUTED 2026-12-09 at `9d47955`; this row said 29 of 32 on 2026-11-18, and 17 before that). |
 | Infra | Needs local Postgres (`iceberg/iceberg` superuser) and Redis as the kernel does, and Redis for this repo's own tally. Anthropic for live decider tests (failing-key tests exist). |
-| `CNS` visibility | `cns @ git+https://github.com/wking53214/CNS.git@v4.4.0` (it was `v4.1.0` until 2026-11-30). CNS is public. It was installed from the `v4.1.0` pin on 2026-11-18 in a session with no access to the library's private repositories (EXECUTED), and this repository's CI dropped its read token on 2026-11-17 because every repository it reads is public. This row used to say CNS is private; that is no longer true. |
+| `CNS` visibility | `cns @ git+https://github.com/wking53214/CNS.git@v4.5.1` (it was `v4.1.0` until 2026-11-30). CNS is public. It was installed from the `v4.1.0` pin on 2026-11-18 in a session with no access to the library's private repositories (EXECUTED), and this repository's CI dropped its read token on 2026-11-17 because every repository it reads is public. This row used to say CNS is private; that is no longer true. |
 | `httpx<0.28` | anthropic 0.116.0 breaks on `proxies` with httpx≥0.28. |
 | Removed `governance/perceive_gate.py` | Was an orphaned, already-broken stub; deleted (see `docs/CHANGELOG.md`, `PROVENANCE.md`). Nothing to fix. |
-| Dual copies | Kernel historically still carried `sentinel_core` / metrics / grafana; this repo now owns the IVR-shaped copies. The pinned kernel commit `c9e75c3` has no `sentinel_core.py`, `metrics_prometheus.py` or `grafana_dashboard.py` (INSPECTED 2026-12-10), so no second copy remains there. |
+| Dual copies | Kernel historically still carried `sentinel_core` / metrics / grafana; this repo now owns the IVR-shaped copies. The pinned kernel commit `70a09a4` has no `sentinel_core.py`, `metrics_prometheus.py` or `grafana_dashboard.py` (INSPECTED 2026-12-23), so no second copy remains there. |
 | `gsa-governance-core/` | Not on the live path. Classes overlapping `cns.governance`. Left frozen. |
 | Commercial | Red team: sells only with sentinel_os; ledger stage "least evidenced". |
 
@@ -117,7 +117,7 @@ GSA-815 production_harness
     → vendor/sentinel_os (submodule)  episode / ledger_postgres / cassette_loader
     → Conservation_Kernel (transitive pin cc42d3f, via the kernel's requirements)
     → DIT (kernel epistemic gate, git pin)
-    → CNS (public; git pin v4.4.0)
+    → CNS (public; git pin v4.5.1)
     ✗ observe-perceive does not import this repo
 ICEBERG / ICEBURG = lineage predecessors, not runtime deps
 ```
