@@ -32,10 +32,10 @@ distribution:
 pytest Tests/ -q
 ```
 
-**Expected result: 109 passed, 1 skipped** (recorded 2026-12-07 in `ARCHIVE_NOTE.md` and `SCORECARD.md`, a sandbox run on Python 3.13; CI runs the same tests on Python 3.12). The skip is
-`test_gpu_bayes.py`'s one GPU-hardware-specific test, expected to skip on
-any machine without a CUDA device -- not a failure, not a missing
-dependency.
+**Expected result: 112 passed, none skipped** (2026-12-23, Python 3.12, torch 2.16.0, no GPU; earlier counts are in
+`ARCHIVE_NOTE.md` and `SCORECARD.md`). A skipped test fails the run (`Tests/conftest.py`). Without a CUDA device
+`test_gpu_bayes.py`'s cross-device test checks the engine's fallback to the CPU; the comparison between a GPU and the
+CPU has never been run in CI.
 
 If you get collection errors instead, the most likely cause is a missing
 dependency from the list above -- install first, not after.
