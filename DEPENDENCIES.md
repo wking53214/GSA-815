@@ -26,7 +26,9 @@ Minimum kernel: the pinned `vendor/sentinel_os` commit must include the ledger's
 (`append_decision(..., episode=)`, sentinel_os PR #85). `governed_pipeline.py` passes `episode=`; an older
 kernel rejects that argument, so every write would fail closed until the submodule pin is bumped.
 
-Pinned (2026-12-04): sentinel_os `c9e75c3`, the merge commit of sentinel_os PR #165 (removes `rl` from the kernel, ledger DR-G4-020) on its `main`. Its `sentinel_os/requirements.txt` pins CNS v4.4.0, the same pin as this repo's `requirements.txt`. Moving the pin moved the IVR cassette's code hash, so `cassettes/ivr_cassette.py` went from 2.0.5 to 2.0.7 in the same commit (2.0.6 is the kernel's own IVR label).
+Pinned (2026-12-23): sentinel_os `70a09a4`, the commit that moves its CNS pin to v4.5.1. Its `sentinel_os/requirements.txt` pins CNS v4.5.1, the same pin as this repo's `requirements.txt`: two different `cns` pins in one install is a pip conflict. The move also brings in everything merged to sentinel_os `main` between 2026-12-04 and 2026-12-20. It moved the IVR cassette's code hash, so `cassettes/ivr_cassette.py` went from 2.0.8 to 2.0.11 in the same commit (2.0.9 and 2.0.10 are the kernel's own IVR labels).
+
+Earlier pin (2026-12-04): sentinel_os `c9e75c3`, the merge commit of sentinel_os PR #165 (removes `rl` from the kernel, ledger DR-G4-020) on its `main`. Its `sentinel_os/requirements.txt` pins CNS v4.4.0, the same pin as this repo's `requirements.txt`. Moving the pin moved the IVR cassette's code hash, so `cassettes/ivr_cassette.py` went from 2.0.5 to 2.0.7 in the same commit (2.0.6 is the kernel's own IVR label).
 
 Earlier pin (2026-12-02): sentinel_os `28bb32c`, the merge commit of sentinel_os PR #153 (move its CNS pin to v4.4.0) on its `main`. Its `requirements.txt` pins CNS v4.4.0, the same pin as this repo's `requirements.txt`; with the earlier pin below, `pip install -r requirements.txt` failed on two different `cns` pins once this repo moved to v4.4.0.
 
@@ -42,7 +44,7 @@ governance modules are hashed with it), and a ledger refuses a known cassette ve
 `cassettes/ivr_cassette.py`'s version in the same commit as the pin when that happens.
 The IVR cassette's code hash also covers this repo's `rl_capability.py` and `telephony_capability.py`,
 which its contract comes from: the cassette names them in `CODE_HASH_MODULES` and `governed_pipeline._safe_code_hash`
-folds their source into the kernel's hash (2.0.8). An edit to either needs a version bump too.
+folds their source into the kernel's hash (since 2.0.8). An edit to either needs a version bump too.
 
 This kernel enforces `authorized_by` attestation by default: a ledger refuses to start without
 `ICEBERG_LEDGER_ATTESTATION_KEY` (or `_KEY_FILE`). Production must supply one:
