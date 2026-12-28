@@ -31,7 +31,6 @@ from domain.simulator import Simulator
 from domain.build_graph import build_graph
 from domain.telemetry import TelemetryKernel
 from domain.CallerState import CallerState
-from domain.QueueState import QueueState
 
 
 # ---------------------------------------------------------

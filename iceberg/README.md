@@ -32,7 +32,7 @@ distribution:
 pytest Tests/ -q
 ```
 
-**Expected result: 112 passed, none skipped** (2026-12-23, Python 3.12, torch 2.16.0, no GPU; earlier counts are in
+**Expected result: 103 passed, none skipped** (2026-12-28, Python 3.13, torch 2.16.0, no GPU, after the 9 orphaned queue tests were removed; it was 112 on 2026-12-23; earlier counts are in
 `ARCHIVE_NOTE.md` and `SCORECARD.md`). A skipped test fails the run (`Tests/conftest.py`). Without a CUDA device
 `test_gpu_bayes.py`'s cross-device test checks the engine's fallback to the CPU; the comparison between a GPU and the
 CPU has never been run in CI.
