@@ -22,7 +22,7 @@ On 2026-12-01, from this folder: 108 tests passed, 1 skipped (the skip is a GPU-
 
 ## Known gaps carried over
 
-- `PEAK_WEIGHT = 0.6` and all distress weights are placeholders, not calibrated.
+- `PEAK_WEIGHT = 0.6` and all distress weights are placeholders, not calibrated. A what-if test on made-up callers (2026-12-28, `Validation/whatif_weights.py`) shows which numbers move the ranking of stops; it does not calibrate any of them. Results: `docs/findings/2026-12-28_iceberg-weights-what-if_v1.md` at the repository root.
 - `Aggregation/QueueStress.py`, `Domain/QueueState.py` and `Tests/test_queue_stress.py` were orphaned and were removed on 2026-12-28, by William N. King's decision that day. They contradicted the rule that an IVR has no queues. The run that day gave 103 passed, none skipped (112 before, less the 9 tests in the removed test file).
 - `SDK/Models.py` still imports the deleted staffing engine and, since 2026-12-28, the removed `QueueState`. It is never imported by anything that runs.
 - `API/server.py` still wraps a mock simulator.

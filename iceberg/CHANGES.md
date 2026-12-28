@@ -404,3 +404,17 @@ Not changed: `SDK/Models.py` still imports `QueueState` and the deleted
 staffing engine. It did not load before this change and does not load now.
 Comments and docstrings elsewhere that name the removed files as history are
 left as they are.
+
+## Dec 28, 2026: what-if test for the uncalibrated numbers
+
+Added `Validation/whatif_weights.py` and `Validation/whatif_runner.py`. They
+change one of the model's 19 guessed numbers at a time, in temporary copies of
+`Latent/LatentPayload.py` and `Aggregation/PathCongestion.py`, send the same
+made-up callers through the real `IntegrationLoop`, and compare the ranking of
+stops with the unchanged model. No model file is changed, and no number is
+calibrated.
+
+Run from this folder: `python Validation/whatif_weights.py` (about 25 seconds).
+Two runs gave identical output. Results are in
+`docs/findings/2026-12-28_iceberg-weights-what-if_v1.md` at the repository root.
+`pytest Tests`: 103 passed, none skipped. `ruff check` from the root: no findings.
