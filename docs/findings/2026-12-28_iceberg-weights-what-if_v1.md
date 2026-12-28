@@ -56,7 +56,7 @@ Run on 2026-12-28, Python 3.13, torch 2.16.0, no GPU. All rows: executed.
 
 - Across all 740 nudged runs, the top stop changed in 7 and the set of top three stops changed in 23. (executed)
 - The count of call outcomes was the same in every run. In this made-up data every caller reached a resolution or a handoff. (executed)
-- In the unchanged model the scores of the 16 stops ran from about 0.06 to about 0.22. (executed)
+- In the unchanged model the scores of the 16 stops ran from 0.062 to 0.287 across the ten populations. (executed)
 - Three numbers changed nothing at all: the stumble count cap, the felt-wait stretch and the wait scale. (executed)
 - The felt-wait stretch and the wait scale feed only the felt-wait number. `Aggregation/PathCongestion.py` does not read felt wait. (inspected)
 - The longest invented journey has six steps, so no caller came near a stumble count of 20. (inspected)
