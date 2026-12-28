@@ -46,11 +46,13 @@ Test suite for this tier plus Tier 0: **109 passed, 1 skipped (no GPU
 hardware), 0 failed, 0 xfailed.** (Count from a sandbox run on 2026-12-07 at GSA-815 main 445a109, Python 3.13, unpinned packages.) Zero unexplained red, zero remaining
 tracked gaps.
 
+Update 2026-12-28: the count above is history. The whole suite in this folder now gives **103 passed, none skipped** (sandbox run at GSA-815 main fdf0314, Python 3.13, torch 2.16.0, no GPU). On 2026-12-23 the GPU-only skip became an assertion and a skip guard was added (112 passed); on 2026-12-28 the orphaned queue test file was removed (9 tests). The rows in this scorecard were not re-verified one by one for this update.
+
 ## Tier 2 — Queue-level ML ("transmission")
 
 | Component | Status | Notes |
 |---|---|---|
-| `PPOEngine` | **PROVEN** | Passes its own tests, and as of 2026-07-02 consumes a real, verified input, `QueueStress.compute_queue_loads()`, not a placeholder. End-to-end proof: a distressed caller in a synthetic `billing` queue correctly drives `billing` to the highest triage probability across three queues, verified by execution, not asserted. |
+| `PPOEngine` | **PROVEN** | Passes its own tests, and as of 2026-07-02 consumes a real, verified input, `QueueStress.compute_queue_loads()`, not a placeholder. (Update 2026-12-28: `QueueStress.py` was removed that day. The loop feeds the engine from `PathCongestion.compute_path_congestion()`, see the Tier 3 rows.) End-to-end proof: a distressed caller in a synthetic `billing` queue correctly drives `billing` to the highest triage probability across three queues, verified by execution, not asserted. |
 | `MARLEngine` | **PROVEN** | Same as above, same real input source. |
 | `StaffingRLEngine` | **REMOVED (by design)** | Not a gap — epistemically impossible from Iceberg's side of the ACD door (needs AHT, shrinkage, answered-vs-offered, none of which Iceberg can ever observe). |
 | `BayesianIntentEngineGPU` (`bayes_gpu`) | **BUILT / DISCONNECTED** | A real bug was found and fixed here (unclamped `log(0)` → NaN, which broke determinism itself). Correct in isolation. Referenced by nothing except its own tests and the original broken scaffold. Fully orphaned. |
