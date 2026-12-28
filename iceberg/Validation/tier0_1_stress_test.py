@@ -4,7 +4,6 @@ sys.path.insert(0, "Model"); sys.path.insert(0, "SDK")
 import numpy as np
 from LatentPayload import LatentPayload
 from CallerState import CallerState
-from QueueState import QueueState
 from Build_Graph import build_graph
 from Telemetry import TelemetryKernel
 from Replay import ReplayEngine

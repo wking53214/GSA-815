@@ -26,7 +26,6 @@ for _sub in ("Latent", "Domain", "Sim", "Model", "SDK", "API", "Engines", "Regis
 
 import LatentPayload as _latent_payload   # noqa: E402
 import CallerState as _caller_state       # noqa: E402
-import QueueState as _queue_state         # noqa: E402
 import Simulator as _simulator            # noqa: E402
 import Build_Graph as _build_graph        # noqa: E402
 import Telemetry as _telemetry            # noqa: E402
@@ -36,7 +35,6 @@ import rl_ppo as _rl_ppo                  # noqa: E402
 import rl_marl as _rl_marl                # noqa: E402
 import server as _api_server              # noqa: E402
 sys.path.insert(0, str(_HERE / "Aggregation"))
-import QueueStress as _queue_stress       # noqa: E402
 # staffing_rl removed 2026-07-02: StaffingRLEngine required AHT, shrinkage,
 # and answered-vs-offered data -- none of which Iceberg can ever see, by its
 # own scope boundary (objective ends at the ACD door). Not deprioritized,
@@ -54,7 +52,6 @@ sys.modules["domain"] = _domain_pkg
 _aliases = {
     "LatentPayload": _latent_payload,
     "CallerState": _caller_state,
-    "QueueState": _queue_state,
     "simulator": _simulator,       # test files import lowercase `domain.simulator`
     "build_graph": _build_graph,   # and lowercase `domain.build_graph`
     "telemetry": _telemetry,
@@ -62,7 +59,6 @@ _aliases = {
     "cluster_runner": _cluster_runner,
     "rl_ppo": _rl_ppo,
     "rl_marl": _rl_marl,
-    "QueueStress": _queue_stress,
 }
 for _name, _mod in _aliases.items():
     sys.modules[f"domain.{_name}"] = _mod

@@ -26,7 +26,7 @@ ran. Categories instead:
 |---|---|---|
 | `LatentPayload` | **PROVEN** | 3 red-team rounds with real fixes each, live through the real Simulator, 4,000+ randomized fuzz trajectories, zero invariant violations. |
 | `CallerState` / `DynamicState` | **PROVEN** | `.new()`, `.route`, full snapshot export verified against replay. |
-| `QueueState` | **PROVEN** | Basic mechanics only — no stress/load semantics yet (see Tier 3). |
+| `QueueState` | **REMOVED 2026-12-28** | Was proven for basic mechanics only. Orphaned once the rule "an IVR has no queues" was adopted; removed with `Aggregation/QueueStress.py` and `Tests/test_queue_stress.py`. |
 
 This tier is the strongest thing in the codebase, and it's the one piece that
 survived every review, every red-team pass, and every architecture change

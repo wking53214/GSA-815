@@ -383,3 +383,24 @@ Live run on GSA-815 main 445a109 (iceberg/ unchanged since 17e2d95): 109 passed,
 count was 108 passed, 1 skipped (2026-12-01). The added passing test has not been
 identified. No test, iceberg/ code, or lint setting changed in this entry.
 
+## Dec 28, 2026: orphaned queue files removed
+
+Removed `Aggregation/QueueStress.py`, `Domain/QueueState.py` and
+`Tests/test_queue_stress.py` (9 tests). They were recorded above as orphaned,
+with the keep-or-delete call left open. William N. King made that call on
+2026-12-28: remove them, because they contradict the rule that an IVR has no
+queues. `Aggregation/PathCongestion.py` replaced `QueueStress.py` earlier and is
+unchanged.
+
+Also removed, because they pointed at the deleted files: four lines in
+`Tests/conftest.py` that loaded the two modules, and one unused import each in
+`Tests/test_cluster_runner.py` and `Validation/tier0_1_stress_test.py`.
+
+Run from this folder, before: 112 passed, none skipped. After: 103 passed, none
+skipped (112 less the 9 removed tests). Sandbox run, Python 3.13, torch 2.16.0,
+no GPU. `ruff check` from the repository root: no findings.
+
+Not changed: `SDK/Models.py` still imports `QueueState` and the deleted
+staffing engine. It did not load before this change and does not load now.
+Comments and docstrings elsewhere that name the removed files as history are
+left as they are.
