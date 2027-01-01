@@ -199,7 +199,13 @@ class IvrCassette(Cassette, TelephonyIngest, RoutingTopology,
             # moved, so the version moves with it. 2.0.9 and 2.0.10 are
             # skipped on purpose: the kernel's own IVR cassette uses
             # them for different code.
-            version="2.0.11",
+            # 2.0.11 -> 2.0.12: the vendor/sentinel_os pin moved to
+            # d47911b, and the kernel's code hash covers more files there
+            # (its fingerprint scope 2). This cassette's own behavior is
+            # UNCHANGED; the code hash moved, so the version moves with
+            # it. The kernel's own IVR cassette now uses 2.0.11 for
+            # different code.
+            version="2.0.12",
             description="Traditional call center IVR",
             domain="ivr"
         )
