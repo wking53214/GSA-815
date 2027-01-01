@@ -272,7 +272,7 @@ Authentication is enforced by `api_key_auth.py`; keys are supplied via the
 
 ### Environment
 Per `DEPLOYMENT.md`: `POSTGRES_HOST` / `POSTGRES_PORT` / `POSTGRES_DB` /
-`POSTGRES_USER` / `POSTGRES_PASSWORD` for the ledger; `CLAUDE_API_KEY` for live
+`ICEBERG_LEDGER_RUNTIME_USER` / `ICEBERG_LEDGER_RUNTIME_PASSWORD` for the ledger; `CLAUDE_API_KEY` for live
 governance (absent, the governor runs in fail-closed no-client mode);
 `ICEBERG_API_KEYS` for the API server; `PORT` (default 9090);
 `CERT_FILE` / `KEY_FILE` for TLS; `TWILIO_*` only if ingesting real call logs.

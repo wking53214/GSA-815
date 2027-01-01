@@ -292,17 +292,16 @@ def main() -> None:
     ap.add_argument("--postgres-port", type=int,
                     default=int(_os.getenv("POSTGRES_PORT", "5432")))
     ap.add_argument("--postgres-db", default=_os.getenv("POSTGRES_DB", "iceberg"))
-    ap.add_argument("--postgres-user", default=_os.getenv("POSTGRES_USER", "iceberg"))
-    ap.add_argument("--postgres-password",
-                    default=_os.getenv("POSTGRES_PASSWORD"))
     args = ap.parse_args()
-    if not args.postgres_password:
-        ap.error("set POSTGRES_PASSWORD or pass --postgres-password")
+    # The restricted runtime login, which the ledger reads from the environment.
+    # The database owner's login is never used here.
+    for name in ("ICEBERG_LEDGER_RUNTIME_USER", "ICEBERG_LEDGER_RUNTIME_PASSWORD"):
+        if not _os.getenv(name):
+            ap.error(f"set {name}")
 
     ledger = PostgreSQLLedger(
         host=args.postgres_host, port=args.postgres_port,
-        dbname=args.postgres_db, user=args.postgres_user,
-        password=args.postgres_password)
+        dbname=args.postgres_db)
 
     if args.command == "run":
         decider = ClaudeGovernanceDecider(api_key=_os.getenv("CLAUDE_API_KEY"))

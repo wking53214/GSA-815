@@ -29,9 +29,9 @@ If the clone has no submodule folder, run `git submodule update --init` first. T
 Neither entry point starts without its secrets, and a bare run shows it. The kernel folder has to be on the path:
 
     PYTHONPATH=vendor/sentinel_os/sentinel_os .venv/bin/python production_harness.py
-    # RuntimeError: POSTGRES_PASSWORD is not set
+    # RuntimeError: ICEBERG_LEDGER_RUNTIME_USER is not set
 
-    PYTHONPATH=vendor/sentinel_os/sentinel_os POSTGRES_PASSWORD=x .venv/bin/python api_server_resilient.py
+    PYTHONPATH=vendor/sentinel_os/sentinel_os .venv/bin/python api_server_resilient.py
     # refusing to start: No TLS certificate and key were found, and this server will not serve plain HTTP. ...
 
 A working sample call needs the Postgres ledger, so no standalone example is given here. The nearest runnable example is `Tests/test_toy_pack_end_to_end.py`, which sends expense records through the same pipeline with a stand-in domain pack (it needs Postgres too).
@@ -87,7 +87,7 @@ Kernel modules **deliberately not copied** (see `DEPENDENCIES.md`): `episode`, `
 | `CNS` visibility | `cns @ git+https://github.com/wking53214/CNS.git@v5.0.0` (it was `v4.1.0` until 2026-11-30). CNS is public. It was installed from the `v4.1.0` pin on 2026-11-18 in a session with no access to the library's private repositories (EXECUTED), and this repository's CI dropped its read token on 2026-11-17 because every repository it reads is public. This row used to say CNS is private; that is no longer true. |
 | `httpx<0.28` | anthropic 0.116.0 breaks on `proxies` with httpx≥0.28. |
 | Removed `governance/perceive_gate.py` | Was an orphaned, already-broken stub; deleted (see `docs/CHANGELOG.md`, `PROVENANCE.md`). Nothing to fix. |
-| Dual copies | Kernel historically still carried `sentinel_core` / metrics / grafana; this repo now owns the IVR-shaped copies. The pinned kernel commit `d47911b` has no `sentinel_core.py`, `metrics_prometheus.py` or `grafana_dashboard.py` (INSPECTED 2027-01-01), so no second copy remains there. |
+| Dual copies | Kernel historically still carried `sentinel_core` / metrics / grafana; this repo now owns the IVR-shaped copies. The pinned kernel commit `bc32cf4` has no `sentinel_core.py`, `metrics_prometheus.py` or `grafana_dashboard.py` (INSPECTED 2027-01-01), so no second copy remains there. |
 | `gsa-governance-core/` | Not on the live path. Classes overlapping `cns.governance`. Left frozen. |
 | Commercial | Red team: sells only with sentinel_os; ledger stage "least evidenced". |
 
@@ -139,8 +139,8 @@ The server binds all interfaces (`0.0.0.0`), on `PORT` (default 9090).
 
 | Variable | Read by | Meaning |
 |---|---|---|
-| `POSTGRES_PASSWORD` | harness and server | Required. No default. |
-| `POSTGRES_HOST`, `POSTGRES_PORT`, `POSTGRES_DB`, `POSTGRES_USER` | harness and server | Defaults `localhost`, `5432`, `iceberg`, `iceberg`. |
+| `POSTGRES_USER`, `POSTGRES_PASSWORD` | the kernel's `scripts/bootstrap_ledger.py` only | The database owner's login. The harness and the server never read it, and with `FORTRESS_ENV=production` the ledger refuses to open in a process where the password is set. |
+| `POSTGRES_HOST`, `POSTGRES_PORT`, `POSTGRES_DB` | harness and server | Defaults `localhost`, `5432`, `iceberg`. |
 | `CLAUDE_API_KEY` | harness and server | Optional. Passed to the harness config for the Anthropic model sign-off. |
 | `TWILIO_ACCOUNT_SID`, `TWILIO_API_KEY`, `TWILIO_API_SECRET` | harness and server | Optional. |
 | `ICEBERG_API_KEYS` | server | Comma-separated `key:name` pairs. Required unless the dev switch is on. |
@@ -148,7 +148,7 @@ The server binds all interfaces (`0.0.0.0`), on `PORT` (default 9090).
 | `PORT`, `CERT_FILE`, `KEY_FILE` | server | Port (default 9090) and TLS files (defaults `./certs/cert.pem`, `./certs/key.pem`). |
 | `BAYES_REDIS_URL`, `SENTINEL_REDIS_URL` | per-intent tally | Redis address; falls back to `redis://localhost:6379/0`. |
 | `ICEBERG_LEDGER_RUNTIME_USER`, `ICEBERG_LEDGER_ATTESTATION_KEY` (or `_KEY_FILE`) | kernel ledger | Required by the kernel's ledger; the tests fill in defaults in `conftest.py`. See `DEPENDENCIES.md`. |
-| `ICEBERG_LEDGER_RUNTIME_PASSWORD` | kernel ledger | Password of that restricted login. The ledger sets it on the role at every start. |
+| `ICEBERG_LEDGER_RUNTIME_PASSWORD` | kernel ledger | Password of that restricted login. Required by the harness and the server. The bootstrap step sets it on the role. |
 | `FORTRESS_ENV`, `ICEBERG_LEDGER_ANCHOR_PATH` | kernel | `FORTRESS_ENV=production` (set in the image) makes the ledger refuse to start without the anchor path, a writable file outside the database. |
 | `GSA_REAL_CONNECTION_TESTS` | tests only | `1` runs the three tests that call the real Anthropic address. |
 
