@@ -33,15 +33,6 @@ spec:
       - name: iceberg
         image: iceberg:latest
         imagePullPolicy: IfNotPresent
-        # Named explicitly, matching docker-compose.yml's `iceberg` service:
-        # the Dockerfile's own default CMD is api_server_v2.py (the governed
-        # ingress, port 8000 by default) as of the governed-lane wiring, and
-        # without this override the pod would silently inherit that instead
-        # of the api_server_resilient.py this manifest's containerPort,
-        # liveness/readiness probes, and PORT=9090 below (and
-        # k8s/service.yaml's port 9090) were actually written for --
-        # every probe would fail against a process listening on the wrong
-        # port, and the Service would never see a healthy endpoint.
         command: ["python3", "api_server_resilient.py"]
         securityContext:
           allowPrivilegeEscalation: false
@@ -53,8 +44,23 @@ spec:
         - containerPort: 9090
           name: metrics
         env:
-        - name: ICEBERG_ENV
+        # The kernel's production switch (the image sets it too; ICEBERG_ENV,
+        # which stood here, is read by no code). It requires the head anchor: a
+        # signed note of the ledger's newest row, kept outside the database, so
+        # an emptied or cut ledger is noticed. All pods share the one file and
+        # take turns through a database lock. If it is lost, or this is turned
+        # on for a ledger that already has rows, pods refuse to start until
+        # vendor/sentinel_os/sentinel_os/scripts/accept_and_reseal_anchor.py is
+        # run.
+        - name: FORTRESS_ENV
           value: production
+        - name: ICEBERG_LEDGER_ANCHOR_PATH
+          value: /data/ledger.anchor
+        # From the iceberg-tls secret mounted below.
+        - name: CERT_FILE
+          value: /run/certs/tls.crt
+        - name: KEY_FILE
+          value: /run/certs/tls.key
         - name: PYTHONUNBUFFERED
           value: "1"
         - name: PORT
@@ -70,7 +76,7 @@ spec:
               name: iceberg-secrets
               key: postgres-host
         # Required: the API server refuses to start on a made-up key.
-        # It also refuses plain HTTP: mount CERT_FILE and KEY_FILE.
+        # It also refuses plain HTTP: see CERT_FILE and KEY_FILE above.
         - name: ICEBERG_API_KEYS
           valueFrom:
             secretKeyRef:
@@ -91,21 +97,18 @@ spec:
         # for all reads/writes after startup (see ledger_immutability.sql
         # and PostgreSQLLedger's runtime_user/runtime_password). POSTGRES_USER
         # above stays privileged, but only for the one-time schema migration.
-        # Optional so a deployment that hasn't provisioned ledger_reader yet
-        # still starts (PostgreSQLLedger falls back to the schema-owner
-        # credentials with a printed warning if these are unset).
+        # Required: the ledger refuses to start without them. It creates
+        # ledger_reader and sets this password itself at every start.
         - name: ICEBERG_LEDGER_RUNTIME_USER
           valueFrom:
             secretKeyRef:
               name: iceberg-secrets
               key: ledger-runtime-user
-              optional: true
         - name: ICEBERG_LEDGER_RUNTIME_PASSWORD
           valueFrom:
             secretKeyRef:
               name: iceberg-secrets
               key: ledger-runtime-password
-              optional: true
         - name: CLAUDE_API_KEY
           valueFrom:
             secretKeyRef:
@@ -159,12 +162,14 @@ spec:
           httpGet:
             path: /health
             port: 9090
+            scheme: HTTPS   # the kubelet does not check the certificate
           initialDelaySeconds: 10
           periodSeconds: 30
         readinessProbe:
           httpGet:
             path: /health
             port: 9090
+            scheme: HTTPS
           initialDelaySeconds: 5
           periodSeconds: 10
         volumeMounts:
@@ -172,9 +177,16 @@ spec:
           mountPath: /data
         - name: tmp
           mountPath: /tmp
+        - name: tls
+          mountPath: /run/certs
+          readOnly: true
       volumes:
       - name: ledger
         persistentVolumeClaim:
           claimName: iceberg-ledger-pvc
       - name: tmp
         emptyDir: {}
+      - name: tls
+        secret:
+          secretName: iceberg-tls
+          defaultMode: 0440   # readable through fsGroup
