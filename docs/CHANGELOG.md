@@ -3,6 +3,15 @@
 Dated, human-readable summary of notable changes. Git history has the full
 detail; this is the skim version.
 
+## 2027-01-01
+
+- **Kernel pin moved to sentinel_os `d47911b` (its `main`).** It brings the ledger hardening merged there since
+  2026-12-20 and DIT 13.2.1. The code hash covers more kernel files, so the IVR cassette's version moves from 2.0.11
+  to 2.0.12 in the same commit. The characterization golden changed only in those version strings. Stop every copy of
+  the old version before starting the new one: see `DEPENDENCIES.md`.
+- **Kubernetes stops the old pods before it starts new ones** (`strategy: Recreate`). Each deploy now has a short
+  outage. The default rolling update ran old and new versions on one ledger at the same time.
+
 ## 2026-12-03
 
 - **Caller drift monitor on the live call path.** `GovernedPipeline._on_assessed` (a no-op hook) runs after each

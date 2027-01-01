@@ -87,7 +87,7 @@ Kernel modules **deliberately not copied** (see `DEPENDENCIES.md`): `episode`, `
 | `CNS` visibility | `cns @ git+https://github.com/wking53214/CNS.git@v5.0.0` (it was `v4.1.0` until 2026-11-30). CNS is public. It was installed from the `v4.1.0` pin on 2026-11-18 in a session with no access to the library's private repositories (EXECUTED), and this repository's CI dropped its read token on 2026-11-17 because every repository it reads is public. This row used to say CNS is private; that is no longer true. |
 | `httpx<0.28` | anthropic 0.116.0 breaks on `proxies` with httpx≥0.28. |
 | Removed `governance/perceive_gate.py` | Was an orphaned, already-broken stub; deleted (see `docs/CHANGELOG.md`, `PROVENANCE.md`). Nothing to fix. |
-| Dual copies | Kernel historically still carried `sentinel_core` / metrics / grafana; this repo now owns the IVR-shaped copies. The pinned kernel commit `f7d14ba` has no `sentinel_core.py`, `metrics_prometheus.py` or `grafana_dashboard.py` (INSPECTED 2026-12-30), so no second copy remains there. |
+| Dual copies | Kernel historically still carried `sentinel_core` / metrics / grafana; this repo now owns the IVR-shaped copies. The pinned kernel commit `d47911b` has no `sentinel_core.py`, `metrics_prometheus.py` or `grafana_dashboard.py` (INSPECTED 2027-01-01), so no second copy remains there. |
 | `gsa-governance-core/` | Not on the live path. Classes overlapping `cns.governance`. Left frozen. |
 | Commercial | Red team: sells only with sentinel_os; ledger stage "least evidenced". |
 
