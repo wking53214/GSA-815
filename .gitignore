@@ -216,3 +216,6 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# TLS certificate and key for docker-compose-prod.yml
+certs/
