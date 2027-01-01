@@ -4,6 +4,9 @@ metadata:
   name: iceberg-ledger-pvc
   namespace: iceberg
 spec:
+  # Holds the ledger's head anchor, which every pod reads and writes.
+  # ReadWriteOnce only lets pods on ONE node mount it. With more than one node
+  # use ReadWriteMany and a storage class that offers it.
   accessModes:
     - ReadWriteOnce
   resources:

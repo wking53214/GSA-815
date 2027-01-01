@@ -21,12 +21,6 @@ services:
 
   iceberg:
     build: .
-    # Stated explicitly as of the governed-lane wiring: the Dockerfile's
-    # default CMD is now api_server_v2.py (the governed ingress, port
-    # 8000). This service publishes 9090 and healthchecks 9090, so
-    # inheriting that default would start the wrong program on the wrong
-    # port and report unhealthy forever. Naming the program here keeps
-    # this file's behavior byte-identical to what it was before.
     command: ["python3", "api_server_resilient.py"]
     container_name: iceberg-api
     environment:
@@ -35,6 +29,12 @@ services:
       POSTGRES_DB: iceberg
       POSTGRES_USER: iceberg
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD before starting}
+      # The restricted login the ledger uses for all reads and writes after it
+      # has set up its tables as POSTGRES_USER. Required: the ledger refuses to
+      # start without it. It creates ledger_reader and sets this password itself
+      # at every start, so there is nothing to run by hand.
+      ICEBERG_LEDGER_RUNTIME_USER: ledger_reader
+      ICEBERG_LEDGER_RUNTIME_PASSWORD: ${ICEBERG_LEDGER_RUNTIME_PASSWORD:?set ICEBERG_LEDGER_RUNTIME_PASSWORD before starting}
       CLAUDE_API_KEY: ${CLAUDE_API_KEY:-}
       # Service signing key for the ledger's authorized_by attestation
       # (governance/authorized_by_attestation.py). Required: the kernel
@@ -48,6 +48,18 @@ services:
       # vendor/sentinel_os/sentinel_os/DEPLOYMENT.md.
       ICEBERG_LEDGER_ATTESTATION_KEY: ${ICEBERG_LEDGER_ATTESTATION_KEY:?set ICEBERG_LEDGER_ATTESTATION_KEY before starting (openssl rand -hex 32)}
       ICEBERG_LEDGER_ATTESTATION_KEYS_PREVIOUS: ${ICEBERG_LEDGER_ATTESTATION_KEYS_PREVIOUS:-}
+      # The kernel's production switch (the image sets it too). It requires the
+      # head anchor: a signed note of the ledger's newest row, kept on a volume
+      # the database cannot reach, so an emptied or cut ledger is noticed.
+      # Back the volume up with the database. If it is lost, or this is turned
+      # on for a ledger that already has rows, the service stops until
+      # vendor/sentinel_os/sentinel_os/scripts/accept_and_reseal_anchor.py is run.
+      FORTRESS_ENV: production
+      ICEBERG_LEDGER_ANCHOR_PATH: /var/lib/iceberg/anchor/ledger.anchor
+      # The server refuses plain HTTP. ./certs must hold cert.pem and key.pem,
+      # and uid 1000 (the service) must be able to read both.
+      CERT_FILE: /run/certs/cert.pem
+      KEY_FILE: /run/certs/key.pem
       # Required: the API server refuses to start on a made-up key. Format key:name[,key:name].
       ICEBERG_API_KEYS: ${ICEBERG_API_KEYS:?set ICEBERG_API_KEYS before starting (key:name)}
       PORT: 9090
@@ -58,19 +70,18 @@ services:
         condition: service_healthy
     volumes:
       - ./logs:/app/logs
+      - ledger_anchor:/var/lib/iceberg/anchor
+      - type: bind
+        source: ./certs
+        target: /run/certs
+        read_only: true
+        bind:
+          create_host_path: false
     restart: always
     healthcheck:
-      # Protocol fallback (2026-08-07): api_server_resilient.py serves
-      # HTTPS (self-signed cert) whenever ./certs/cert.pem + key.pem
-      # exist at startup, plain HTTP otherwise -- cert presence depends
-      # on the build context, not this compose file. Plain "curl http://"
-      # against a TLS-serving instance fails at the handshake, never
-      # reaching the app -- confirmed live against docker-compose.yml's
-      # identically-shaped healthcheck (2 days reporting unhealthy on
-      # every check despite /health answering fine over HTTPS). CMD-SHELL
-      # (not CMD) so the || fallback runs; try HTTPS (-k: self-signed, no
-      # CA to validate against) first, fall back to HTTP.
-      test: ["CMD-SHELL", "curl -fsk https://localhost:9090/health || curl -fs http://localhost:9090/health"]
+      # The server only speaks HTTPS here. -k: the certificate is the
+      # operator's own and is checked by callers, not by this probe.
+      test: ["CMD-SHELL", "curl -fsk https://localhost:9090/health"]
       interval: 30s
       timeout: 10s
       retries: 3
@@ -78,6 +89,8 @@ services:
 
 volumes:
   postgres_data:
+  # Deliberately not inside postgres_data: see ICEBERG_LEDGER_ANCHOR_PATH.
+  ledger_anchor:
 
 networks:
   default:

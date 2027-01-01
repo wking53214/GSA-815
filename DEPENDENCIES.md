@@ -57,6 +57,26 @@ This kernel enforces `authorized_by` attestation by default: a ledger refuses to
 `docker-compose-prod.yml` refuses to start without it, and `k8s/` needs it in the secret or as a mounted
 file. The test suite generates a random key per session in `conftest.py` when none is configured.
 
+## Running it in production
+
+```
+git submodule update --init
+mkdir -p certs                 # cert.pem and key.pem, readable by uid 1000
+export POSTGRES_PASSWORD=... ICEBERG_LEDGER_RUNTIME_PASSWORD=... ICEBERG_API_KEYS=key:name
+export ICEBERG_LEDGER_ATTESTATION_KEY=...   # openssl rand -hex 32, once, then keep it
+export CLAUDE_API_KEY=...      # without it every call that needs governance is blocked
+docker compose -f docker-compose-prod.yml up -d --build
+```
+
+Keep the passwords and the signing key: a new signing key on an old ledger is a key rotation (the kernel's
+`DEPLOYMENT.md`, "Key rotation"). Back up the `ledger_anchor` volume with the database. The ledger refuses to start when
+the two disagree, and when the anchor is missing on a ledger that already has rows; the recorded way on is the
+kernel's `scripts/accept_and_reseal_anchor.py`. That includes a ledger first written without an anchor.
+
+Kubernetes needs the two secrets in `k8s/secret.yaml.example` and a Postgres of its own. The pods share one volume for
+the anchor. `k8s/pvc.yaml` asks for `ReadWriteOnce`, which only lets pods on one node mount it: with more than one node,
+use a storage class that offers `ReadWriteMany`, or keep the pods on one node.
+
 ## Corrections (2026-08-05)
 
 `ai_cost_tracking` was listed as this repo's own file and a copy was

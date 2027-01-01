@@ -1,0 +1,23 @@
+# Secrets and local state never go into the image. Certificates are mounted at
+# run time (docker-compose-prod.yml, k8s/deployment.yaml).
+certs/
+**/.env
+**/.env.*
+**/*.pem
+**/*.key
+**/*.yaml.local
+logs/
+
+**/.git
+**/__pycache__/
+**/*.pyc
+.venv/
+venv/
+
+# Not used by the service.
+.github/
+Tests/
+archive/
+data/
+docs/
+iceberg/
