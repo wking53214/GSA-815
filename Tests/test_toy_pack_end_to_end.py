@@ -257,13 +257,56 @@ def test_the_governing_policy_is_read_fresh_so_a_swapped_cassette_changes_the_ne
     p = _pipeline()
     assert p.process(ONE_PROBLEM)["governance_required"] is True
 
-    p.swap_cassette(ExpenseCassette(governance_trigger=2))
+    p.swap_cassette(ExpenseCassette(governance_trigger=2, version="1.1.0"))
 
     # The same one-problem expense now falls below the new trigger.
     again = dict(ONE_PROBLEM, expense_id="EXP-1B")
     assert p.process(again)["governance_required"] is False
     # A two-problem expense still reaches the governor.
     assert p.process(TWO_PROBLEMS)["governance_required"] is True
+
+
+def _bound_versions():
+    conn = _connect()
+    cur = conn.cursor()
+    cur.execute("SELECT cassette_version FROM ledger_entries "
+                "WHERE record_kind = 'cassette_binding' ORDER BY id")
+    rows = [row[0] for row in cur.fetchall()]
+    conn.close()
+    return rows
+
+
+def test_a_swapped_in_cassette_is_committed_to_the_ledger_like_the_first_one():
+    p = _pipeline()
+    p.swap_cassette(ExpenseCassette(governance_trigger=2, version="1.1.0"))
+    assert [v.rsplit(":", 1)[1] for v in _bound_versions()] == ["1.0.0", "1.1.0"]
+    assert p.ledger.verify_chain()["ok"] is True
+
+
+def test_a_cassette_with_changed_rules_under_an_old_version_is_refused_and_the_old_one_governs():
+    p = _pipeline()
+    kept = p.cassette
+
+    with pytest.raises(ValueError):
+        p.swap_cassette(ExpenseCassette(governance_trigger=2))
+
+    assert p.cassette is kept
+    # Under the refused rules this expense would skip review and leave no row.
+    assert p.process(ONE_PROBLEM)["governance_required"] is True
+    assert len(_decision_rows()) == 1 and len(_bound_versions()) == 1
+
+
+def test_a_swap_that_fails_in_the_pack_leaves_the_old_cassette_governing(monkeypatch):
+    p = _pipeline()
+    kept = p.cassette
+
+    def _boom(cassette):
+        raise RuntimeError("pack could not take the cassette")
+    monkeypatch.setattr(p, "_on_cassette_swapped", _boom)
+
+    with pytest.raises(RuntimeError, match="could not take"):
+        p.swap_cassette(ExpenseCassette(governance_trigger=2, version="1.1.0"))
+    assert p.cassette is kept
 
 
 def test_the_same_expense_cannot_be_decided_twice():
