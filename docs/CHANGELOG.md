@@ -11,6 +11,11 @@ detail; this is the skim version.
   the old version before starting the new one: see `DEPENDENCIES.md`.
 - **Kubernetes stops the old pods before it starts new ones** (`strategy: Recreate`). Each deploy now has a short
   outage. The default rolling update ran old and new versions on one ledger at the same time.
+- **The production files can start the service.** There was no `Dockerfile`, and neither file gave the server what it
+  refuses to start without: the ledger's restricted login and, since it stopped serving plain HTTP, a certificate. Both
+  files now set them, and turn on the kernel's production switch with its head anchor (`ICEBERG_ENV`, which the
+  Kubernetes file set, was read by no code). The Kubernetes probes use HTTPS. CI builds the image, starts the compose
+  file, records a call and restarts it. How to run it: `DEPENDENCIES.md`, "Running it in production".
 
 ## 2026-12-03
 

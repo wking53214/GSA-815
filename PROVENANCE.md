@@ -86,9 +86,9 @@ separate, unresolved thread. The patch is preserved outside the repo.
 
 ## Known gaps
 
-- `docker-compose-prod.yml` and `k8s/` reference a `Dockerfile` that does not
-  exist in this repo. They are aspirational deployment config, not a wired
-  build.
+- `k8s/` has not been applied to a cluster. Its pod settings were run as three
+  plain containers on 2027-01-01. CI builds the `Dockerfile` and starts
+  `docker-compose-prod.yml`; it does not exercise `k8s/`.
 
 ## License
 

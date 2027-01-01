@@ -278,7 +278,8 @@ governance (absent, the governor runs in fail-closed no-client mode);
 `CERT_FILE` / `KEY_FILE` for TLS; `TWILIO_*` only if ingesting real call logs.
 
 The API server is **stateless** — all persistence is the external Postgres
-ledger. Nothing is written to local disk that must survive a restart. This is
+ledger. The one file that must survive a restart is the ledger's head anchor
+(`ICEBERG_LEDGER_ANCHOR_PATH`), which every copy shares. This is
 why it scales horizontally cleanly.
 
 ### Deploy paths (see `DEPLOYMENT.md` for the authoritative version)

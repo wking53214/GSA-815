@@ -97,6 +97,64 @@ jobs:
           # own repo and is pinned to a SHA here.
           ruff check . --exclude vendor
 
+  container:
+    # Builds the image and starts docker-compose-prod.yml with throwaway
+    # secrets: the only thing that proves the two fit together. No Claude key
+    # is set, so the call is blocked; what matters is that the ledger has it.
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      COMPOSE_FILE: docker-compose-prod.yml
+      ICEBERG_API_KEYS: smoke:ci
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Make throwaway secrets and a certificate
+        run: |
+          for name in POSTGRES_PASSWORD ICEBERG_LEDGER_RUNTIME_PASSWORD ICEBERG_LEDGER_ATTESTATION_KEY; do
+            value="$(openssl rand -hex 32)"
+            echo "::add-mask::$value"
+            echo "$name=$value" >> "$GITHUB_ENV"
+          done
+          mkdir -p certs
+          openssl req -x509 -newkey rsa:2048 -nodes -keyout certs/key.pem -out certs/cert.pem -days 1 -subj /CN=localhost
+          chmod 644 certs/key.pem   # the service runs as uid 1000, the runner does not
+
+      - name: Build the image
+        run: docker compose build
+
+      - name: The image runs as a non-root user and a bare run refuses to start
+        run: |
+          image="$(docker compose config --images | grep -v postgres)"
+          test "$(docker run --rm --entrypoint id "$image" -u)" = "1000"
+          code=0
+          out="$(timeout 120 docker run --rm "$image" 2>&1)" || code=$?
+          tail -n 3 <<<"$out"
+          if [ "$code" -eq 0 ] || [ "$code" -eq 124 ]; then echo "FAIL: it started without an API key"; exit 1; fi
+          grep -q 'ICEBERG_API_KEYS is not set' <<<"$out"
+
+      - name: The stack starts, records a call, and still verifies after a restart
+        run: |
+          api() { curl -fsSk -H 'X-API-Key: smoke' "$@"; }
+          docker compose up -d --wait --wait-timeout 180
+          api -X POST -H 'Content-Type: application/json' https://localhost:9090/process \
+            -d '{"sid":"CASMOKE","status":"completed","from":"+15551234561","duration":320,"start_time":0}' | tee call.json
+          jq -e '.result.governance_required and .result.ledger_write_failed == false' call.json
+          before="$(api https://localhost:9090/verify)"
+          docker compose down
+          docker compose up -d --wait --wait-timeout 180
+          after="$(api https://localhost:9090/verify)"
+          echo "$before"; echo "$after"
+          jq -e '.ok and .entries > 3' <<<"$after"
+          test "$(jq .entries <<<"$before")" = "$(jq .entries <<<"$after")"
+
+      - name: Logs
+        if: failure()
+        run: docker compose logs --tail 100
+
   iceberg:
     # Runs the iceberg/ tests as their own job so the root job above keeps
     # proving exactly what it proved before. iceberg/ imports nothing from the
