@@ -5,6 +5,12 @@ metadata:
   namespace: iceberg
 spec:
   replicas: 3
+  # Stop every old pod before starting a new one. The pods share one ledger,
+  # and a kernel version can write rows the one before it does not know: an
+  # old pod then reports tampering on an intact ledger. The cost is a short
+  # outage on each deploy. See DEPENDENCIES.md.
+  strategy:
+    type: Recreate
   selector:
     matchLabels:
       app: iceberg
