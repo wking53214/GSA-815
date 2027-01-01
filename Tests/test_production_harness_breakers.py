@@ -225,7 +225,13 @@ def _grant_insert():
     conn = psycopg2.connect(**PG_DSN)
     conn.autocommit = True
     cur = conn.cursor()
-    cur.execute(f"GRANT INSERT ON ledger_entries TO {LEDGER_WRITE_TEST_USER};")
+    # Every column except id and timestamp, as the kernel's ledger_immutability.sql
+    # grants ledger_reader: the ledger refuses an account that could choose them.
+    cur.execute("SELECT string_agg(quote_ident(attname), ', ') FROM pg_attribute "
+                "WHERE attrelid = 'ledger_entries'::regclass AND attnum > 0 "
+                "AND NOT attisdropped AND attname NOT IN ('id', 'timestamp');")
+    columns = cur.fetchone()[0]
+    cur.execute(f"GRANT INSERT ({columns}) ON ledger_entries TO {LEDGER_WRITE_TEST_USER};")
     cur.execute(
         f"GRANT USAGE ON SEQUENCE ledger_entries_id_seq TO {LEDGER_WRITE_TEST_USER};")
     conn.close()

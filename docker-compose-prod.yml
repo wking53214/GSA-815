@@ -19,6 +19,32 @@ services:
       retries: 5
     restart: always
 
+  # Sets the ledger database up with the owner's login, then exits. A person or
+  # a deploy pipeline runs it; `up` does not (it is behind a profile):
+  #   docker compose -f docker-compose-prod.yml run --build --rm ledger-bootstrap
+  # before the first start and before the first start of a new version. It gets
+  # no signing key and no anchor volume, and refuses to run with the key:
+  # nothing here can both rewrite the ledger and sign the result.
+  ledger-bootstrap:
+    build: .
+    profiles: ["bootstrap"]
+    command: ["python3", "vendor/sentinel_os/sentinel_os/scripts/bootstrap_ledger.py"]
+    environment:
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+      POSTGRES_DB: iceberg
+      POSTGRES_USER: iceberg
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD before starting}
+      ICEBERG_LEDGER_RUNTIME_USER: ledger_reader
+      ICEBERG_LEDGER_RUNTIME_PASSWORD: ${ICEBERG_LEDGER_RUNTIME_PASSWORD:?set ICEBERG_LEDGER_RUNTIME_PASSWORD before starting}
+      FORTRESS_ENV: production
+    restart: "no"
+    healthcheck:
+      disable: true
+    depends_on:
+      postgres:
+        condition: service_healthy
+
   iceberg:
     build: .
     command: ["python3", "api_server_resilient.py"]
@@ -27,12 +53,11 @@ services:
       POSTGRES_HOST: postgres
       POSTGRES_PORT: 5432
       POSTGRES_DB: iceberg
-      POSTGRES_USER: iceberg
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD before starting}
-      # The restricted login the ledger uses for all reads and writes after it
-      # has set up its tables as POSTGRES_USER. Required: the ledger refuses to
-      # start without it. It creates ledger_reader and sets this password itself
-      # at every start, so there is nothing to run by hand.
+      # The restricted login, the only one this service holds: it reads and adds
+      # ledger rows and nothing else. The owner's login (POSTGRES_USER and
+      # POSTGRES_PASSWORD) must not be set here; in production the ledger refuses
+      # to open beside it. ledger-bootstrap above makes this account and sets its
+      # password. On a database it has not set up, the ledger does not open.
       ICEBERG_LEDGER_RUNTIME_USER: ledger_reader
       ICEBERG_LEDGER_RUNTIME_PASSWORD: ${ICEBERG_LEDGER_RUNTIME_PASSWORD:?set ICEBERG_LEDGER_RUNTIME_PASSWORD before starting}
       CLAUDE_API_KEY: ${CLAUDE_API_KEY:-}

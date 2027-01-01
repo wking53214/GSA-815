@@ -18,6 +18,7 @@ purpose so existing dashboards keep working; renaming them is a later cleanup.
 import hashlib
 import importlib
 import inspect
+import os
 from typing import Dict
 
 from governance.ledger_postgres import PostgreSQLLedger, GovernanceDecisionRecord
@@ -191,17 +192,25 @@ class GovernedPipeline:
 
         # PostgreSQL ledger
         if self.config.get("postgres_host"):
-            # No default password: a well-known fallback would let a
-            # misconfigured deployment connect with a guessable
+            # postgres_password is the database OWNER's, and leaving it out is
+            # the normal case: the ledger then opens with the restricted
+            # runtime login only, and refuses a database that nobody has
+            # provisioned. With it, the ledger sets the database up in this
+            # process, for tests and development; in production the kernel
+            # refuses it.
+            #
+            # No default password for either login: a well-known fallback
+            # would let a misconfigured deployment connect with a guessable
             # credential. Refused here, outside the try below, so it is
             # never softened into "PostgreSQL not available".
-            postgres_password = self.config.get("postgres_password")
-            if not postgres_password:
+            owner_password = self.config.get("postgres_password") or None
+            if not owner_password and not os.getenv("ICEBERG_LEDGER_RUNTIME_PASSWORD"):
                 raise RuntimeError(
-                    "postgres_host is configured but postgres_password is "
-                    "not set: refusing to connect the ledger without a "
-                    "password. Set postgres_password (the entrypoints read "
-                    "POSTGRES_PASSWORD), or leave postgres_host unset."
+                    "postgres_host is configured but "
+                    "ICEBERG_LEDGER_RUNTIME_PASSWORD is not set: refusing to "
+                    "connect the ledger without a password. Set it to the "
+                    "restricted runtime account's password, or leave "
+                    "postgres_host unset."
                 )
             try:
                 self.ledger = PostgreSQLLedger(
@@ -209,7 +218,7 @@ class GovernedPipeline:
                     port=self.config.get("postgres_port", 5432),
                     dbname=self.config.get("postgres_db", "iceberg"),
                     user=self.config.get("postgres_user", "iceberg"),
-                    password=postgres_password
+                    password=owner_password
                 )
                 print("✓ PostgreSQL ledger connected")
             except Exception as e:
@@ -242,16 +251,7 @@ class GovernedPipeline:
         # both cases, binding an available ledger is strictly better
         # than not.
         if self.ledger is not None:
-            cassette_snapshot = serialize_cassette_for_ledger(self._params())
-            cassette_hash = compute_cassette_hash(cassette_snapshot)
-            cassette_code_hash = _safe_code_hash(self.cassette)
-            self.ledger.bind_cassette_version(
-                cassette_snapshot.get("cassette_version"),
-                cassette_hash,
-                cassette_code_hash=cassette_code_hash,
-                authorized_by=self.config.get("authorized_by"),
-            )
-            print(f"✓ Cassette bound: {cassette_snapshot.get('cassette_version')}")
+            print(f"✓ Cassette bound: {self._bind_cassette(self.cassette)}")
 
         # Claude API
         if self.config.get("claude_api_key"):
@@ -273,18 +273,38 @@ class GovernedPipeline:
         a second, stale source of truth."""
         return validate_cassette(self.cassette)
 
+    def _bind_cassette(self, cassette) -> str:
+        """Commit this cassette's content to the ledger under its version and
+        return that version. Raises when the ledger already holds the same
+        version with different content."""
+        snapshot = serialize_cassette_for_ledger(validate_cassette(cassette))
+        version = snapshot.get("cassette_version")
+        self.ledger.bind_cassette_version(
+            version,
+            compute_cassette_hash(snapshot),
+            cassette_code_hash=_safe_code_hash(cassette),
+            authorized_by=self.config.get("authorized_by"),
+        )
+        return version
+
     def swap_cassette(self, cassette) -> None:
         """Replace the governing cassette (validated fail-loud). The
         next process() reads the new policy; nothing is cached across
-        the swap."""
+        the swap.
+
+        With a ledger, the new cassette is bound into it first, as at
+        construction. Whatever refuses the swap leaves the current cassette
+        governing."""
         validate_cassette(cassette)
         require_capabilities(
             cassette,
             self.pack.required_capabilities(),
             consumer=f"{self.pack.consumer_name}.swap_cassette",
         )
-        self.cassette = cassette
+        if self.ledger is not None:
+            self._bind_cassette(cassette)
         self._on_cassette_swapped(cassette)
+        self.cassette = cassette
 
     def _outcome_obligation_declaration(self):
         """The maturation rule this cassette declares, or None.

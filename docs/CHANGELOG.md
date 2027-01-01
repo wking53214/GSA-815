@@ -5,6 +5,17 @@ detail; this is the skim version.
 
 ## 2027-01-01
 
+- **The service no longer holds the database owner's login.** A separate bootstrap step, run by a person or a deploy
+  pipeline, sets the ledger database up; the service gets the restricted login only, and in production the ledger
+  refuses to open beside the owner's. **Existing deployments must run the bootstrap before starting this version**:
+  `DEPENDENCIES.md`, "Running it in production". `production_harness.py`, `api_server_resilient.py` and
+  `recommendation_impact.py` no longer read `POSTGRES_USER` or `POSTGRES_PASSWORD`, and `recommendation_impact.py` lost
+  its `--postgres-user` and `--postgres-password` options.
+- **A cassette swap is committed to the ledger before it takes effect.** Changed rules under an old version number are
+  now refused at a swap, as they already were at start-up, and a swap that fails leaves the current cassette governing.
+  Swapping back to a version the ledger already holds adds no row; each decision row still names its cassette.
+- **Kernel pin moved again, to sentinel_os `bc32cf4` (its `main`).** The IVR cassette's version moves from 2.0.12 to
+  2.0.14 with the code hash. Its rules did not change, and the characterization golden changed only in that label.
 - **Kernel pin moved to sentinel_os `d47911b` (its `main`).** It brings the ledger hardening merged there since
   2026-12-20 and DIT 13.2.1. The code hash covers more kernel files, so the IVR cassette's version moves from 2.0.11
   to 2.0.12 in the same commit. The characterization golden changed only in those version strings. Stop every copy of

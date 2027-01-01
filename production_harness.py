@@ -216,13 +216,17 @@ def main():
     print("ICEBERG PRODUCTION HARNESS - END-TO-END INTEGRATION")
     print("="*70)
     
+    # The ledger opens with its restricted account only. The database owner's
+    # login is never read here: the kernel's scripts/bootstrap_ledger.py is the
+    # one step that uses it (DEPENDENCIES.md, "Running it in production").
+    _require_env("ICEBERG_LEDGER_RUNTIME_USER")
+    _require_env("ICEBERG_LEDGER_RUNTIME_PASSWORD")
+
     # Load config from environment
     config = {
         "postgres_host": os.getenv("POSTGRES_HOST", "localhost"),
         "postgres_port": int(os.getenv("POSTGRES_PORT", 5432)),
         "postgres_db": os.getenv("POSTGRES_DB", "iceberg"),
-        "postgres_user": os.getenv("POSTGRES_USER", "iceberg"),
-        "postgres_password": _require_env("POSTGRES_PASSWORD"),
         "claude_api_key": os.getenv("CLAUDE_API_KEY"),
         "twilio_account_sid": os.getenv("TWILIO_ACCOUNT_SID"),
         "twilio_api_key": os.getenv("TWILIO_API_KEY"),

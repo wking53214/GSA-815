@@ -26,7 +26,9 @@ Minimum kernel: the pinned `vendor/sentinel_os` commit must include the ledger's
 (`append_decision(..., episode=)`, sentinel_os PR #85). `governed_pipeline.py` passes `episode=`; an older
 kernel rejects that argument, so every write would fail closed until the submodule pin is bumped.
 
-Pinned (2027-01-01): sentinel_os `d47911b`, the merge commit of sentinel_os PR #221 on its `main`. It pins CNS v5.0.0, the same pin as this repo's `requirements.txt`, and DIT `d4761d4` (13.2.1). The move brings in everything merged to sentinel_os `main` after 2026-12-20: the ledger checks its triggers, its runtime account and its head anchor at every start, signs every cassette binding, and reports a row that should name someone and does not. It moved the IVR cassette's code hash, so `cassettes/ivr_cassette.py` went from 2.0.11 to 2.0.12 in the same commit.
+Pinned (2027-01-01, second move that day): sentinel_os `bc32cf4`, the merge commit of sentinel_os PR #228 on its `main`. It pins CNS v5.0.0, the same pin as this repo's `requirements.txt`. The move brings in everything merged there after `d47911b`: in production the ledger refuses to open beside the database owner's login, which is why this service now has a bootstrap step (see "Running it in production"); contract, deletion and disclosure records are signed; and a refused cassette swap leaves the old cassette governing. It moved the IVR cassette's code hash, so `cassettes/ivr_cassette.py` went from 2.0.12 to 2.0.14 in the same commit (2.0.13 is the kernel's own IVR label). The warning below about stopping every old copy first applies to this move too: this kernel also writes row kinds the old one does not know.
+
+Earlier pin (2027-01-01): sentinel_os `d47911b`, the merge commit of sentinel_os PR #221 on its `main`. It pins CNS v5.0.0, the same pin as this repo's `requirements.txt`, and DIT `d4761d4` (13.2.1). The move brings in everything merged to sentinel_os `main` after 2026-12-20: the ledger checks its triggers, its runtime account and its head anchor at every start, signs every cassette binding, and reports a row that should name someone and does not. It moved the IVR cassette's code hash, so `cassettes/ivr_cassette.py` went from 2.0.11 to 2.0.12 in the same commit.
 
 **Deploying this pin: stop every copy of the old version before starting the new one.** The new kernel writes a row kind the old one does not know (`binding_attestation`), so an old copy still running, or a rollback, reports a content hash mismatch on a ledger that is intact. `k8s/deployment.yaml` uses `strategy: Recreate` for this. Anyone who verifies this ledger, or a copy of it, with older kernel code upgrades first.
 
@@ -65,15 +67,41 @@ mkdir -p certs                 # cert.pem and key.pem, readable by uid 1000
 export POSTGRES_PASSWORD=... ICEBERG_LEDGER_RUNTIME_PASSWORD=... ICEBERG_API_KEYS=key:name
 export ICEBERG_LEDGER_ATTESTATION_KEY=...   # openssl rand -hex 32, once, then keep it
 export CLAUDE_API_KEY=...      # without it every call that needs governance is blocked
+docker compose -f docker-compose-prod.yml run --build --rm ledger-bootstrap
 docker compose -f docker-compose-prod.yml up -d --build
 ```
+
+**The bootstrap step** is the only thing that uses the database owner's login. It creates the ledger table, its
+append-only triggers and the restricted account the service runs as, prints a record of what it changed, and exits. Run
+it before the first start, before the first start of a new version, after a restore, and to change the runtime password.
+`up` does not run it. It is safe to run again. Use `--rm`, or the finished container stays on the host with the owner
+password in its settings. A service started on a database nobody set up answers `/health` with 503 and logs the command
+to run; run the bootstrap, then restart the service. On Kubernetes the step is `k8s/ledger-bootstrap-job.yaml`, with the
+owner's password in a secret of its own.
+
+**Upgrading a deployment whose service held the owner password** (any version before this one):
+
+1. Stop every copy of the service, verify the ledger with the old version, and back up the database and the anchor.
+2. Take `POSTGRES_USER` and `POSTGRES_PASSWORD` out of the service's environment (the files here no longer set them). On
+   Kubernetes, move the password from `iceberg-secrets` to `iceberg-ledger-owner`.
+3. Change the owner password in the database itself: the old service held it, so treat it as known.
+4. Run the bootstrap and read the `review` list it prints: accounts, triggers and functions it did not create. An
+   intruder who had the old service could have left one.
+5. Start the new version, then check `/verify`.
+
+Going back to the old version gives the service the owner login again, and the old version reports the new row kinds as
+tampering on an intact ledger.
+
+What this stops: whoever takes over the service can no longer change or delete a ledger row or switch its protections
+off. What it does not stop: they can still add false rows and sign them, because the service holds the signing key and
+the anchor file. See the kernel's `docs/architecture/OUTSTANDING_SEPARATE_SIGNER_v1.md`.
 
 Keep the passwords and the signing key: a new signing key on an old ledger is a key rotation (the kernel's
 `DEPLOYMENT.md`, "Key rotation"). Back up the `ledger_anchor` volume with the database. The ledger refuses to start when
 the two disagree, and when the anchor is missing on a ledger that already has rows; the recorded way on is the
 kernel's `scripts/accept_and_reseal_anchor.py`. That includes a ledger first written without an anchor.
 
-Kubernetes needs the two secrets in `k8s/secret.yaml.example` and a Postgres of its own. The pods share one volume for
+Kubernetes needs the three secrets in `k8s/secret.yaml.example` and a Postgres of its own. The pods share one volume for
 the anchor. `k8s/pvc.yaml` asks for `ReadWriteOnce`, which only lets pods on one node mount it: with more than one node,
 use a storage class that offers `ReadWriteMany`, or keep the pods on one node.
 

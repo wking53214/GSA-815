@@ -34,6 +34,14 @@ def _require_env(name: str) -> str:
     return value
 
 
+def _require_ledger_login() -> None:
+    """The ledger opens with its restricted account only. The database owner's
+    login is never read here: scripts/bootstrap_ledger.py in the kernel is the
+    one step that uses it (DEPENDENCIES.md, "Running it in production")."""
+    _require_env("ICEBERG_LEDGER_RUNTIME_USER")
+    _require_env("ICEBERG_LEDGER_RUNTIME_PASSWORD")
+
+
 # One explicit local-development switch. With it on, the server may run with no
 # real API key and over plain HTTP. With it off (the default), it refuses both.
 DEV_SWITCH = "ICEBERG_ALLOW_INSECURE_DEV"
@@ -76,13 +84,12 @@ async def startup():
     global harness
 
     require_real_api_keys()
-    
+    _require_ledger_login()
+
     config = {
         "postgres_host": os.getenv("POSTGRES_HOST", "localhost"),
         "postgres_port": int(os.getenv("POSTGRES_PORT", 5432)),
         "postgres_db": os.getenv("POSTGRES_DB", "iceberg"),
-        "postgres_user": os.getenv("POSTGRES_USER", "iceberg"),
-        "postgres_password": _require_env("POSTGRES_PASSWORD"),
         "claude_api_key": os.getenv("CLAUDE_API_KEY"),
         "twilio_account_sid": os.getenv("TWILIO_ACCOUNT_SID"),
         "twilio_api_key": os.getenv("TWILIO_API_KEY"),

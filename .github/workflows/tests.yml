@@ -124,7 +124,7 @@ jobs:
           chmod 644 certs/key.pem   # the service runs as uid 1000, the runner does not
 
       - name: Build the image
-        run: docker compose build
+        run: docker compose --profile bootstrap build
 
       - name: The image runs as a non-root user and a bare run refuses to start
         run: |
@@ -135,6 +135,14 @@ jobs:
           tail -n 3 <<<"$out"
           if [ "$code" -eq 0 ] || [ "$code" -eq 124 ]; then echo "FAIL: it started without an API key"; exit 1; fi
           grep -q 'ICEBERG_API_KEYS is not set' <<<"$out"
+
+      - name: A person sets the ledger up once, and may do it twice
+        run: |
+          test -z "$(docker compose config --services | grep -x ledger-bootstrap)" # `up` does not run it
+          docker compose run --rm ledger-bootstrap | tee bootstrap.json
+          jq -e '.result == "ready"' bootstrap.json
+          docker compose run --rm ledger-bootstrap > bootstrap.json
+          jq -e '.result == "ready" and .added == [] and .removed == []' bootstrap.json
 
       - name: The stack starts, records a call, and still verifies after a restart
         run: |
@@ -150,6 +158,33 @@ jobs:
           echo "$before"; echo "$after"
           jq -e '.ok and .entries > 3' <<<"$after"
           test "$(jq .entries <<<"$before")" = "$(jq .entries <<<"$after")"
+
+      - name: The service holds no owner login and cannot rewrite the ledger
+        run: |
+          if docker compose exec -T iceberg env | grep -qE '^(POSTGRES_USER|POSTGRES_PASSWORD|PGPASSWORD)='; then
+            echo "FAIL: the service holds the owner login"; exit 1; fi
+          if docker compose exec -T iceberg env | grep -qF "$POSTGRES_PASSWORD"; then
+            echo "FAIL: the owner password is there under another name"; exit 1; fi
+          docker compose exec -T iceberg python3 - <<'PY'
+          import os
+          import psycopg2
+          bad = 0
+          for sql in ("UPDATE ledger_entries SET node = node", "DELETE FROM ledger_entries",
+                      "TRUNCATE ledger_entries", "ALTER TABLE ledger_entries DISABLE TRIGGER ALL",
+                      "ALTER ROLE ledger_reader SUPERUSER", "SET ROLE iceberg"):
+              conn = psycopg2.connect(host="postgres", dbname="iceberg", user="ledger_reader",
+                                      password=os.environ["ICEBERG_LEDGER_RUNTIME_PASSWORD"])
+              try:
+                  conn.cursor().execute(sql)
+                  print("SUCCEEDED:", sql)
+                  bad += 1
+              except psycopg2.Error as exc:
+                  bad += exc.pgcode != "42501"  # refused for want of the right, not for a typo
+                  print(exc.pgcode, sql)
+              finally:
+                  conn.close()
+          raise SystemExit(bool(bad))
+          PY
 
       - name: Logs
         if: failure()

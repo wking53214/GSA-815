@@ -86,19 +86,11 @@ spec:
           value: "5432"
         - name: POSTGRES_DB
           value: iceberg
-        - name: POSTGRES_USER
-          value: iceberg
-        - name: POSTGRES_PASSWORD
-          valueFrom:
-            secretKeyRef:
-              name: iceberg-secrets
-              key: postgres-password
-        # Restricted, non-superuser role the ledger actually connects as
-        # for all reads/writes after startup (see ledger_immutability.sql
-        # and PostgreSQLLedger's runtime_user/runtime_password). POSTGRES_USER
-        # above stays privileged, but only for the one-time schema migration.
-        # Required: the ledger refuses to start without them. It creates
-        # ledger_reader and sets this password itself at every start.
+        # Restricted, non-superuser role, the only database login these pods
+        # hold: it reads and adds ledger rows and nothing else. The owner's
+        # login must not be set here; in production the ledger refuses to open
+        # beside it. k8s/ledger-bootstrap-job.yaml, run before this file is
+        # applied, makes this account and sets its password.
         - name: ICEBERG_LEDGER_RUNTIME_USER
           valueFrom:
             secretKeyRef:

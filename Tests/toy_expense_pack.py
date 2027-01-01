@@ -78,7 +78,8 @@ class ExpenseCassette(Cassette):
         },
     }
 
-    def __init__(self, governance_trigger: Optional[int] = None):
+    def __init__(self, governance_trigger: Optional[int] = None, version: str = "1.0.0"):
+        self._version = version
         self._params = copy.deepcopy(self._GOVERNANCE_PARAMETERS)
         if governance_trigger is not None:
             self._params["governance_trigger"]["value"] = governance_trigger
@@ -86,7 +87,7 @@ class ExpenseCassette(Cassette):
     def get_config(self) -> CassetteConfig:
         return CassetteConfig(
             name="expense-v1",
-            version="1.0.0",
+            version=self._version,
             description="Toy expense approval (test support)",
             domain=DOMAIN,
         )

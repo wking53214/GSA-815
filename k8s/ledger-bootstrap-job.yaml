@@ -1,0 +1,71 @@
+# Sets the ledger database up with the owner's login, then exits. Run it before
+# the first deploy and before each deploy of a new version, and wait for it:
+#
+#   kubectl create -f k8s/ledger-bootstrap-job.yaml
+#   kubectl -n iceberg wait --for=condition=complete --timeout=180s job/<its name>
+#
+# `create`, not `apply`: every run is a new Job. It is safe to run again: it
+# changes only what is missing and prints a record of what it changed. It gets
+# no signing key and no anchor volume, and refuses to run with the key.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  generateName: ledger-bootstrap-
+  namespace: iceberg
+spec:
+  backoffLimit: 0
+  ttlSecondsAfterFinished: 86400   # keep the log for a day; save it before then
+  template:
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+      - name: ledger-bootstrap
+        image: iceberg:latest   # the same image as deployment.yaml
+        imagePullPolicy: IfNotPresent
+        command: ["python3", "vendor/sentinel_os/sentinel_os/scripts/bootstrap_ledger.py"]
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop:
+            - ALL
+        env:
+        - name: FORTRESS_ENV
+          value: production
+        - name: POSTGRES_HOST
+          valueFrom:
+            secretKeyRef:
+              name: iceberg-secrets
+              key: postgres-host
+        - name: POSTGRES_PORT
+          value: "5432"
+        - name: POSTGRES_DB
+          value: iceberg
+        # The owner's login: a secret of its own (see secret.yaml.example).
+        - name: POSTGRES_USER
+          valueFrom:
+            secretKeyRef:
+              name: iceberg-ledger-owner
+              key: postgres-user
+        - name: POSTGRES_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: iceberg-ledger-owner
+              key: postgres-password
+        - name: ICEBERG_LEDGER_RUNTIME_USER
+          valueFrom:
+            secretKeyRef:
+              name: iceberg-secrets
+              key: ledger-runtime-user
+        - name: ICEBERG_LEDGER_RUNTIME_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: iceberg-secrets
+              key: ledger-runtime-password
